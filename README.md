@@ -1,5 +1,7 @@
 # Aside Browser Skill & Antigravity Plugin
 
+English | [한국어](./README.ko.md)
+
 Portable orchestration skill and plugin for driving **Aside Browser** (`aside mcp` + `aside` CLI) from **Antigravity App**, **Antigravity CLI (`agy`)**, **Claude Code**, and **Codex**.
 
 - **Role division**: Your coding agent leads planning, synthesis, and local edits; Aside executes inside your real signed-in Aside Browser.
@@ -23,7 +25,7 @@ aside account status
 ### Option A: Antigravity-Only 1-Line Plugin Install (Recommended for Antigravity)
 
 ```bash
-agy plugin install https://github.com/<owner>/<repo>
+agy plugin install https://github.com/junyoung2015/aside-plugin
 ```
 
 Or validate/install a cloned local copy:
@@ -38,7 +40,7 @@ The plugin bundles `/aside` (`skills/aside/`) and registers the `aside_mcp` stdi
 ### Option B: All Harnesses on This Mac (`Antigravity` + `Claude Code` + `Codex`)
 
 ```bash
-git clone https://github.com/<owner>/<repo>.git "$HOME/.agents/aside-plugin"
+git clone https://github.com/junyoung2015/aside-plugin.git "$HOME/.agents/aside-plugin"
 "$HOME/.agents/aside-plugin/scripts/install-all-harnesses.sh"
 ```
 
@@ -51,7 +53,7 @@ This copies `skills/aside` into `$HOME/.agents/skills/aside` and runs `doctor.sh
 ### Option C: Skills CLI (`npx skills`)
 
 ```bash
-npx skills add <owner>/<repo> -g -y
+npx skills add junyoung2015/aside-plugin -g -y
 "$HOME/.agents/skills/aside/scripts/doctor.sh" --install
 ```
 

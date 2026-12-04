@@ -2,7 +2,7 @@
 
 English | [한국어](./README.ko.md)
 
-Portable orchestration skill and plugin for driving **Aside Browser** (`aside mcp` + `aside` CLI) from **Antigravity App**, **Antigravity CLI (`agy`)**, **Claude Code**, and **Codex**.
+Skill and plugin for driving **Aside Browser** (`aside mcp` + `aside` CLI) from **Antigravity** (App and `agy` CLI), **Claude Code**, and **Codex**. Aside already offers built-in skill installation for Codex, Claude Code, Cursor, OpenCode, and other agents under **Settings > Developers > Skill & MCP (`Aside Skills`)**, so this repo adds **Antigravity** support and refines the default skill's lookup and workflow.
 
 - **Role division**: Your coding agent leads planning, synthesis, and local edits; Aside executes inside your real signed-in Aside Browser.
 - **Mode routing**:
@@ -20,7 +20,7 @@ aside login
 aside account status
 ```
 
-## Installing on Another Mac
+## Installation
 
 ### Option A: Antigravity-Only 1-Line Plugin Install (Recommended for Antigravity)
 

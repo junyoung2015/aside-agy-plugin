@@ -2,7 +2,7 @@
 
 [English](./README.md) | 한국어
 
-**Antigravity**(데스크톱 앱과 `agy` CLI), **Claude Code**, **Codex**에서 **Aside 브라우저**(`aside mcp`, `aside` CLI)를 다루기 위한 스킬과 플러그인입니다. 사용자 계정이나 설치 경로가 다른 맥에서도 설정을 고치지 않고 그대로 쓸 수 있습니다.
+**Antigravity**(데스크톱 앱과 `agy` CLI)를 비롯해 **Claude Code**, **Codex**에서 **Aside 브라우저**(`aside mcp`, `aside` CLI)를 다루기 위한 스킬과 플러그인입니다. Aside의 **Settings > Developers > Skill & MCP (`Aside Skills`)** 설치 목록에서 Codex, Claude Code, Cursor, OpenCode 등은 이미 지원하지만 아직 **Antigravity**가 없어 직접 만들었으며, 기본 스킬의 조회 및 흐름도 조금 더 다듬었습니다.
 
 역할은 두 가지로 나뉩니다. 코딩 에이전트 도구가 요청을 해석하고 계획을 세우며 로컬 코드를 수정합니다. Aside는 로그인된 실제 브라우저에서 페이지를 열고 내용을 읽으며, 버튼을 누르거나 입력칸을 채웁니다.
 
@@ -39,7 +39,7 @@ agy plugin validate --strict .
 agy plugin install .
 ```
 
-`/aside` 스킬(`skills/aside/`)과 `aside_mcp` 서버가 함께 등록됩니다. 내장 스크립트(`${PLUGIN_ROOT}/scripts/run-aside-mcp.sh`)가 `$HOME/.local/bin/aside`, `/opt/homebrew/bin/aside`, `/usr/local/bin/aside` 순으로 실행 파일을 자동 탐색하므로, 계정 이름이 달라도 따로 설정할 필요가 없습니다.
+`/aside` 스킬(`skills/aside/`)과 `aside_mcp` 서버가 함께 등록됩니다. 내장 스크립트(`${PLUGIN_ROOT}/scripts/run-aside-mcp.sh`)가 `$HOME/.local/bin/aside`, `/opt/homebrew/bin/aside`, `/usr/local/bin/aside` 순으로 실행 파일을 자동 탐색합니다.
 
 ### 2. Antigravity · Claude Code · Codex 통합
 

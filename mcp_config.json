@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "mcp": {
+      "command": "/bin/bash",
+      "args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.sh"],
+      "timeoutSeconds": 600
+    }
+  }
+}

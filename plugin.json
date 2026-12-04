@@ -1,0 +1,15 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "aside",
+  "displayName": "Aside Browser",
+  "version": "1.0.0",
+  "description": "Orchestrate real signed-in Aside Browser execution (exec lookups, repl UI control, and built-in site APIs) across Antigravity, Claude Code, and Codex.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Check my unread Gmail or Slack messages in my signed-in Aside Browser",
+    "Inspect open tabs and search the last 24 hours of browsing history without opening a new tab",
+    "Open a page in Aside Browser, inspect interactive refs, and verify a form or UI flow"
+  ],
+  "license": "MIT",
+  "keywords": ["aside", "browser", "automation", "mcp", "repl", "exec"]
+}

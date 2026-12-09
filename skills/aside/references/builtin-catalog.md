@@ -1,37 +1,38 @@
 # Aside Built-in Skills Catalog (Zero-Copy Router)
 
-Resolve paths relative to this skill (`./references/builtin/<skill>/SKILL.md`), or fall back to the active Aside account's `skills/builtin` directory (`$(dirname "$(dirname "$(aside memory path)")")/skills/builtin`, typically `~/.aside/u/0/skills/builtin/`).
+Resolve paths relative to this skill (`./references/builtin/<skill>/SKILL.md`), or fall back to the active Aside account's `skills/builtin` directory (`$(dirname "$(aside memory path)")/skills/builtin`, typically `~/.aside/u/0/skills/builtin/`).
 
 Read **only** the matching skill file when a task enters that domain. Never copy these files; Aside's `.bootstrap-manifest.json` updates them automatically.
 
 ---
 
-## Tier 1: Live `repl` Global APIs (16 Verified Skills)
+## Tier 1: Live `repl` Global APIs (17 Verified Skills)
 
 All globals below are live inside `aside` MCP `repl`. Read the linked `SKILL.md` **before** calling its global.
 
 | Domain / Trigger | File to Read (under `builtin/`) | Live REPL Global | Key Notes |
 | :--- | :--- | :--- | :--- |
-| **Chrome Browser State (MV3 APIs)** | `chrome/SKILL.md` + sub-docs (`tabs.md`, `windows.md`, `tab-groups.md`, `bookmarks.md`, `history.md`, `downloads.md`, `top-sites.md`, `adblock.md`) | `chrome.*` | Query/manage real browser tabs, windows, tab groups, bookmarks, history, downloads, top sites, and Aside Adblock site exceptions. |
+| **Chrome Browser State (MV3 APIs)** | `chrome/SKILL.md` + sub-docs (`tabs.md`, `windows.md`, `tab-groups.md`, `downloads.md`, `adblock.md`; `bookmarks.md`, `history.md`, `top-sites.md` via `exec`) | `chrome.*` | External `aside mcp` `repl` exposes `chrome.tabs`, `chrome.windows`, `chrome.tabGroups`, `chrome.downloads`, and `chrome.asideAdblock`. `chrome.bookmarks`, `chrome.history`, and `chrome.topSites` are `undefined` in external `repl` — route read-only bookmark/history/top-site queries to `aside` MCP `exec` (or `aside history search`) without scraping local SQLite files. |
 | **Google Accounts (Prerequisite)** | `google-accounts/SKILL.md` | `googleAccounts` | **Always** call `await googleAccounts.list()` or `.print()` first to resolve `/u/{uid}/` across multiple Google accounts. |
 | **Gmail** | `google-gmail/SKILL.md` | `gmail` | Cookie-authenticated inbox, search, threads, drafts, and send (takes `uid` first). |
-| **Google Docs** | `google-docs/SKILL.md` | `googleDocs` | Cookie-only `getDocumentText` / `getDocumentHTML` without opening a tab; edits open a Docs tab automatically. |
-| **Google Sheets** | `google-sheets/SKILL.md` | `googleSheets` | Cookie-only `getSpreadsheetInfo` / `readSheet`; verify large sheets in UI/export if chunked. |
+| **Google Docs** | `google-docs/SKILL.md` | `googleDocs` | Cookie-only `getDocumentText` / `getDocumentHTML` without opening a tab; edits open a Docs tab automatically. Verify pasted HTML `<table>` via `getDocumentHTML(url)`. |
+| **Google Sheets** | `google-sheets/SKILL.md` | `googleSheets` | Cookie-only `readCell(url, 'A1')`, `getSpreadsheetInfo`, `readSheet`; `readSheet`/`readSheetRich` read initial HTML chunks (`size` = chunk bounds), so verify large sheets in UI/export. |
 | **Google Contacts / People** | `google-people/SKILL.md` | `googlePeople` | `googlePeople.lookup(uid, email)` and `.lookupAll(uid, emails)` without opening a tab. |
 | **Slack** | `slack/SKILL.md` | `slack` | `slack.listWorkspaces()` + `slack.getClient(teamId)` returning an authenticated `@slack/web-api` WebClient. |
 | **Notion (API)** | `notion/SKILL.md` | `notion` | `notion.listAccounts()` + `notion.getClient(...)` via `token_v2` without opening a tab. |
 | **LinkedIn** | `site-specific/linkedin/SKILL.md` | `linkedin` | Voyager-backed `getMe()`, `getProfile()`, `searchPeople()` without opening a tab. |
 | **X / Twitter** | `x-twitter/SKILL.md` | `twitter` | Cookie-authenticated `twitter.getMe()`, `getTimeline()`, `search()` *(folder is `x-twitter`, REPL global is `twitter`)*. |
 | **YouTube** | `youtube/SKILL.md` | `youtube` | `youtube.search()`, `getMetadata()`, `getTranscript()`, `getComments()` without DOM scraping. |
-| **Visual / Coordinate Browsing** | `visual-browse/SKILL.md` | `cua` | Pixel-coordinate fallback **only** for canvas apps (maps, slide/image editors, sliders) where `snapshot()` refs fail. |
+| **Visual / Coordinate Browsing** | `visual-browse/SKILL.md` | `cua` | Pixel-coordinate fallback **only** for canvas apps (maps, slide/image editors, sliders) where `snapshot()` refs fail; `cua.getVisibleScreenshot()` returns JPEG shown at CSS pixels by `display()`. |
 | **Google Images Search** | `image-search/SKILL.md` | `imageSearch` | `imageSearch.search(query, { limit })` returning structured image and source metadata JSON. |
 | **PDF Processing in REPL** | `pdf/SKILL.md` | `aside.pdf` | `extractText`, `renderPages`, `merge`, `split`, `rotate`, `getFormFields`, `fillFormFields`. |
-| **Aside Daemon / Sessions / Routines** | `aside/SKILL.md` | `aside` | Inspect/manage Aside settings, projects, sessions, routines, transcripts, and channels (read-first). |
-| **Apple Passwords (macOS)** | `apple-passwords/SKILL.md` | `applePasswords` | Warn the user first: calls trigger macOS Touch ID / Passwords UI and block until the user approves or cancels. |
+| **Aside Sessions (`aside.sessions`)** | `aside/SKILL.md` | `aside.sessions` | In external `aside mcp` `repl`, `aside` exposes `aside.sessions.*` and `aside.pdf.*` only (`settings`, `projects`, `routines`, `channels`, and `device` are internal-only). |
+| **Sub-profiles (Multi-Account Isolation)** | `sub-profiles/SKILL.md` | `subProfiles` | Keep the user's primary signed-in account in normal tabs (`openTab(url)`) and isolate each additional account with `subProfiles.create(name)` + `openTab(url, { subProfile: name })` (home page first, click login link; not for Google/Slack/Notion). External MCP `repl` supports `passwordManager.listItemsForPage(page)` / `autofillItem`, while `passwordManager.listItems` and `secrets` are `undefined`. |
+| **Aside Vault (Login, Card & 2FA Autofill)** | `password-manager/SKILL.md` | `passwordManager` | **External MCP 4-method subset only** (non-incognito): `listAccounts()`, `listItemsForPage(page)`, `autofillItem(page, undefined, itemId)`, `fillOneTimeCode(page, undefined, itemId)`. Every fill awaits user approval on their device (up to 90s); secrets never reach the agent. All vault-mutation, TOTP-enrollment, and cross-site search methods in `builtin/password-manager/SKILL.md` are internal-only (`TypeError` over `aside mcp`). |
 
 ---
 
-## Tier 2: Chromium Site-Specific UI Playbooks (15 Verified Guides + Autofill Pattern)
+## Tier 2: Chromium Site-Specific UI Playbooks (16 Verified Guides + Autofill Pattern)
 
 Pure Chromium/Playwright canonical URLs, scoped `snapshot()` CSS selectors, and keyboard shortcuts (zero proprietary Aside globals):
 
@@ -42,6 +43,7 @@ Pure Chromium/Playwright canonical URLs, scoped `snapshot()` CSS selectors, and 
 | **Asana** (`app.asana.com`) | `site-specific/asana/SKILL.md` | `My tasks` default surface, re-snapshot after opening right-hand task details pane. |
 | **ClickUp** (`app.clickup.com`) | `site-specific/clickup/SKILL.md` | Command-bar navigation, reuse current task URL rather than guessing IDs. |
 | **Confluence** (`*.atlassian.net/wiki/**`) | `site-specific/confluence/SKILL.md` | Page ID anchors, edit-in-place shortcuts. |
+| **Coupang** (`coupang.com`) | `site-specific/coupang/SKILL.md` | Never `openTab` deep product (`/vp/products/...`), category, or search URLs directly (`Access Denied`); open `https://www.coupang.com/`, search via header input, and click through. |
 | **Discord** (`discord.com`) | `site-specific/discord/SKILL.md` | `/channels/@me`, Quick Switcher (`Cmd/Ctrl+K`), `/channels/${guildId}/${channelId}`. |
 | **GitHub** (`github.com`) | `site-specific/github/SKILL.md` | **Browser UI tasks only** — still prefer local `git` / `gh` CLI for normal repo, PR, and issue engineering work. |
 | **Google Calendar** (`calendar.google.com`) | `site-specific/google-calendar/SKILL.md` | `/calendar/u/${uid}/r/agenda` and `/eventedit?...` URL params. |
@@ -65,5 +67,5 @@ For `1Password`, `Bitwarden`, `Dashlane`, `LastPass`, `NordPass`, or `Proton Pas
 
 | Category | Skills / Globals | Why Excluded |
 | :--- | :--- | :--- |
-| **`undefined` in `aside mcp` `repl`** | `password-manager` (`passwordManager`), `channel` (`channel`), `onboarding` (`onboarding`), `notification-activation` (`trpcClient`), `imessage` (`imessage`), `kakaotalk` (`kakaotalk`), `computer-use` (`computer`, requires `--computer-use`), `externalPasswordManagers` | Internal to Aside's own app agent runtime; calling them over `aside mcp` throws `ReferenceError` / `TypeError`. |
+| **`undefined` in `aside mcp` `repl`** | `externalPasswordManagers`, `apple-passwords` (`applePasswords`, gated in Aside 2.0), `secure-form` (`secrets`), `channel` (`channel`), `onboarding` (`onboarding`), `imessage` (`imessage`), `kakaotalk` (`kakaotalk`), `computer-use` (`computer`, requires `--computer-use`) | Internal to Aside's own app agent runtime; calling them over `aside mcp` throws `ReferenceError` / `TypeError`. *(Note: `passwordManager` is live in Tier 1 with its 4-method read/autofill subset only.)* |
 | **Aside Chat-UI / Harness Conflicts** | `draft-preview`, `visualize`, `imagegen`, `skill-creator`, `docx`, `pptx`, `xlsx` | Emit Aside-only chat code fences (`gmail-draft`, `visual`), route skill creation to Aside's internal skill dir, or duplicate local Python/document tools. |

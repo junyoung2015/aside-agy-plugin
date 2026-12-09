@@ -9,7 +9,7 @@
 브라우저 작업은 성격에 따라 두 방식으로 실행합니다.
 
 - **`exec` (읽기 전용 조회)**: 웹페이지 내용을 요약하거나 로그인된 서비스의 알림·상태만 빠르게 확인할 때 사용합니다. 상위 모델 사용량 한도 등으로 `exec` 호출이 막히면, 상태를 바꾸지 않는 읽기 전용 `repl`로 전환해 필요한 정보만 가져옵니다.
-- **`repl` (직접 브라우저 조작)**: 버튼을 클릭하거나 입력 양식을 채우고, 열려 있는 탭에 붙어 화면 변화(`snapshot()` 비교)를 확인하거나 PDF·파일을 내려받을 때 사용합니다. `chrome.*` 확장 API와 Gmail, Slack, Notion, Google 문서·시트, X(트위터), YouTube, Amazon, Jira, Linear 등 동작을 확인한 서른 개 남짓한 사이트별 도구·안내서를 필요할 때만 불러옵니다.
+- **`repl` (직접 브라우저 조작)**: 버튼을 클릭하거나 입력 양식을 채우고, 열려 있는 탭에 붙어 화면 변화(`snapshot()` 비교)를 확인하거나 Aside Vault 자동입력·다중 계정 분리(Sub-profiles)·PDF·파일 내려받기를 처리할 때 사용합니다. `chrome.*` 확장 API와 Gmail, Slack, Notion, Google 문서·시트, X(트위터), YouTube, Amazon, Coupang, Jira, Linear 등 동작을 확인한 서른 개 남짓한 사이트별 도구·안내서를 필요할 때만 불러옵니다.
 
 ## 사전 준비
 
@@ -29,7 +29,7 @@ aside account status
 Antigravity만 사용한다면 아래 명령 한 줄로 설치합니다.
 
 ```bash
-agy plugin install https://github.com/junyoung2015/aside-plugin
+agy plugin install https://github.com/junyoung2015/aside-agy-plugin
 ```
 
 저장소를 내려받아 검증한 뒤 설치하려면 프로젝트 폴더 안에서 실행합니다.
@@ -46,8 +46,8 @@ agy plugin install .
 세 코딩 도구에서 같은 스킬과 MCP 서버를 공유하려면 저장소를 내려받은 뒤 일괄 설치 스크립트를 실행합니다.
 
 ```bash
-git clone https://github.com/junyoung2015/aside-plugin.git "$HOME/.agents/aside-plugin"
-"$HOME/.agents/aside-plugin/scripts/install-all-harnesses.sh"
+git clone https://github.com/junyoung2015/aside-agy-plugin.git "$HOME/.agents/aside-agy-plugin"
+"$HOME/.agents/aside-agy-plugin/scripts/install-all-harnesses.sh"
 ```
 
 이 스크립트는 `skills/aside`를 `$HOME/.agents/skills/aside`에 복사하고 `doctor.sh --install`을 실행해 다음 항목을 처리합니다.
@@ -60,7 +60,7 @@ git clone https://github.com/junyoung2015/aside-plugin.git "$HOME/.agents/aside-
 ### 3. Skills CLI (`npx skills`)
 
 ```bash
-npx skills add junyoung2015/aside-plugin -g -y
+npx skills add junyoung2015/aside-agy-plugin -g -y
 "$HOME/.agents/skills/aside/scripts/doctor.sh" --install
 ```
 

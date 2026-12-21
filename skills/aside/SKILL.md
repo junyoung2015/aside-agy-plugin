@@ -30,7 +30,7 @@ Choose the execution mode per subtask before calling any tool:
 | Task Type | Mode | Primary Tool (MCP) | CLI / Fallback |
 | :--- | :--- | :--- | :--- |
 | **Simple Lookup (`단순 조회`)** — Read/summarize single or multi-page URLs, check notifications/unread messages, inspect signed-in status, or extract page facts with **no** UI manipulation. | **`exec`** | `aside` MCP `exec` | `aside exec --agent <agent-id> --title "<task>" --json --timeout 5m "<prompt>"` *(or read-only `repl` fallback if `exec` quota/provider fails)* |
-| **Direct Browser Manipulation (`직접 브라우저 조작`)** — Click buttons/links/menus, type/fill forms, select options, multi-step UI flows, attach to open/active tabs, read exact accessibility trees (`snapshot`), Aside Vault login/card/2FA autofill (`passwordManager`), multi-account Sub-profiles (`subProfiles`), tab retention (`keepTab`), downloads/PDFs, visual/responsive QA (`screenshot` + `display`, `setViewportSize`), `chrome.*` APIs, or site globals (`gmail`, `slack`, `notion`, `twitter`, etc.). | **`repl`** | `aside` MCP `repl` | `aside repl "<code>"` *(ephemeral incognito — no signed-in cookies, `passwordManager`, or persistent `page`)* |
+| **Direct Browser Manipulation (`직접 브라우저 조작`)** — Click buttons/links/menus, type/fill forms, select options, multi-step UI flows, attach/reuse open tabs (`openOrAttachTab`), human handoff (`handOff`), read exact accessibility trees (`snapshot`), unseen `secret('NAME')` typing, Aside Vault login/card/2FA autofill + signup `generatePassword` (`passwordManager`), multi-account Sub-profiles (`subProfiles`), tab retention (`keepTab`), downloads/PDFs, layout/visual QA (`checkLayout`, `screenshot` + `display`, `setViewportSize`), `chrome.*` APIs, `aside.settings`, or site globals (`gmail`, `slack`, `notion`, `twitter`, `imessage`, `kakaotalk`, etc.). | **`repl`** | `aside` MCP `repl` | `aside repl "<code>"` *(ephemeral incognito — no signed-in cookies, `passwordManager`, `aside.settings`, `imessage`/`kakaotalk`, or persistent `page`; supports `--secret`)* |
 
 ### Invoking `aside` MCP Across Harnesses & Dynamic Agent Attribution
 - **Claude Code / Codex**: Call `mcp__aside__exec` / `mcp__aside__repl` / `mcp__aside__browser_profiles` / `mcp__aside__memory_search` (or `mcp__plugin_aside_mcp__*` if installed as a plugin).
@@ -51,11 +51,11 @@ Choose the execution mode per subtask before calling any tool:
 
 ### `repl` Rules (Direct Browser Manipulation)
 1. **Always prefer MCP `repl`**: MCP `repl` maintains a **persistent JS scope** across calls and runs inside the user's **signed-in** browser profile.
-2. **CLI Caveat**: `aside repl` runs an ephemeral **incognito** session without signed-in cookies, `passwordManager`, or cross-call persistence. If MCP `repl` is disconnected and signed-in manipulation is needed, ask the user to reload/reconnect the `aside` MCP server rather than silently falling back to incognito CLI `repl`.
+2. **CLI Caveat**: `aside repl` runs an ephemeral **incognito** session without signed-in cookies, `passwordManager`, `aside.settings`, `imessage`/`kakaotalk`, or cross-call persistence, though it supports `--secret NAME=SOURCE` and `aside secret set`. If MCP `repl` is disconnected and signed-in manipulation is needed, ask the user to reload/reconnect the `aside` MCP server rather than silently falling back to incognito CLI `repl`.
 
 ### Supporting Tools (`memory_search`, `history` & `browser_profiles`)
 - **User Memory & Activity History**: Before asking the user for prior personal, project, or site context, query Aside memory via MCP `memory_search` (`queries`) or `aside memory search "<query>" --json`, or inspect captured browsing/app activity via `aside history search "<query>"` / `aside history read <id>...` (requires Context Awareness enabled). Use `aside mcp --memory` when a harness needs read-only memory/history tools (`memory_search`, `memory_read`, `history_search`, `history_read`) with zero browser control. Keep `~/.aside` memory files read-only.
-- **Profiles**: When selecting among multiple browser profiles, call MCP `browser_profiles` (or `aside account list`) and pass `profile_id` (`--profile` / `--account` in CLI).
+- **Profiles**: When selecting among multiple browser profiles, call MCP `browser_profiles` (or `aside account list`) and pass `profile_id` (`--profile` / `--account` in CLI); `aside account use <u0|u0:profile_id|default>` sets the default CLI account/profile. In MCP, switching `profile_id` on `repl` resets REPL variables and attached tabs, and omit `profile_id` when continuing an `exec` session via `session_id`.
 
 ## 3. Built-in Skills & External MCP Runtime Seam (Read On Demand)
 
@@ -66,25 +66,25 @@ Resolve built-in skill files in order:
 2. If `./references/builtin` is absent (e.g., plugin-only install), resolve the active Aside account's `skills/builtin` directory: `"$(dirname "$(aside memory path)")/skills/builtin"` (typically `~/.aside/u/0/skills/builtin/<skill>/SKILL.md`).
 
 ### External `aside mcp` Runtime Seam (Positive Allowlist)
-- **Aside Vault (`passwordManager`)**: In non-incognito `aside mcp` `repl`, call **only** `listAccounts()`, `listItemsForPage(page)`, `autofillItem(page, undefined, itemId)`, and `fillOneTimeCode(page, undefined, itemId)` (each fill awaits user device approval up to 90s; secrets never reach the agent). All other methods documented in `builtin/password-manager/SKILL.md` are internal-only and absent over `aside mcp`.
-- **`aside` & `chrome` Global Scope**: In external `aside mcp` `repl`, `aside` exposes `aside.pdf.*` and `aside.sessions.*` only, and `chrome` exposes `tabs`, `windows`, `tabGroups`, `downloads`, and `asideAdblock` only (`chrome.bookmarks`, `chrome.history`, and `chrome.topSites` are `undefined` over `aside mcp` — route those read-only queries to `aside` MCP `exec` or `aside history search`).
-- **Tier 3 Exclusions**: Internal-only globals (`applePasswords`, `secrets`, `externalPasswordManagers`, etc.) and Aside chat-UI skills are listed in [references/builtin-catalog.md](./references/builtin-catalog.md) Tier 3; consult it before loading unfamiliar built-in skills.
+- **Aside Vault (`passwordManager`)**: In non-incognito `aside mcp` `repl`, only **5 methods** are exposed: `listAccounts()`, `listItemsForPage(page)`, `autofillItem(page, undefined, itemId)`, `fillOneTimeCode(page, undefined, itemId)`, and `generatePassword(page, ref, { username, title? })` (saves to Aside Vault; device approval up to 90s; secrets never exposed). Password-rotation methods in `builtin/password-change/SKILL.md` (`savePendingPassword`, `confirmPendingPassword`, `fillItemField`, `fillPassword`) are internal-only — route password rotation to Aside App or `aside exec`.
+- **`aside`, `chrome` & macOS Messaging Globals**: `aside` exposes `aside.pdf.*`, `aside.sessions.*`, and (non-incognito) `aside.settings.*` (`getAll`, `get`, `set`; `projects`/`routines`/`channels`/`device` remain `undefined`). `chrome` exposes `tabs`, `windows`, `tabGroups`, `downloads`, and `asideAdblock` only (`bookmarks`/`history`/`topSites` are `undefined` → route to `exec` or `aside history search`). `imessage` and `kakaotalk` are exposed in non-incognito macOS `aside mcp` `repl` (requiring Aside Computer Use / Full Disk Access permissions).
+- **Tier 3 Exclusions**: Internal-only globals (`applePasswords`, `secrets`, `externalPasswordManagers`, etc.), password-rotation (`password-change`), and Aside chat-UI skills are listed in [references/builtin-catalog.md](./references/builtin-catalog.md) Tier 3; consult it before loading unfamiliar built-in skills.
 
 ## 4. `repl` Manipulation Loop (Check Builtin → Attach/Open → Snapshot → Act & Verify Diff)
 
 1. **Check Built-in Skill**: Read the matching `builtin/.../SKILL.md` via [references/builtin-catalog.md](./references/builtin-catalog.md) first; prefer cookie/API globals (`gmail`, `slack`, `notion`, `twitter`, `youtube`, `chrome.*`) when they complete the task without opening unnecessary tabs.
 2. **Attach or Open Tab (`page` is the canonical active handle)**:
-   - User mentions an open or current tab: call `listBrowserTabs()`, then `await attachActiveBrowserTab()` (active tab) or `await attachBrowserTab(targetId)` (matching tab).
-   - No matching tab exists or a new URL is needed: call `await openTab(url)` (which automatically sets `page`), or `await openTab(url, { subProfile: name })` for isolated multi-account work (after reading `sub-profiles/SKILL.md`). Use `page` consistently rather than storing a separate `tab` variable that can go stale across navigations.
-   - Manage tab lifecycle exclusively through `openTab()`, `closeTab(page)` (closes agent-opened tabs; safely detaches borrowed user tabs), and `keepTab(page)` (keeps an agent-opened tab open for the user after the turn ends).
-3. **Read Snapshot**:
+   - User mentions an open or current tab: call `listBrowserTabs()`, then `await attachActiveBrowserTab()` (active tab) or `await attachBrowserTab(targetId)` (matching tab). Or call `await openOrAttachTab(url)` to reuse an open tab matching the exact URL (including query/fragment, outside Sub-profiles) without reloading, else open in the background and set `page`.
+   - New URL or isolated account: call `await openTab(url)` (sets `page`), or `await openTab(url, { subProfile: name })` (after reading `sub-profiles/SKILL.md`). Use `page` rather than a separate `tab` variable that can go stale; call `focusTab(page)` to foreground the tab and window **only** when the user asks to see it.
+   - Manage tab lifecycle exclusively through `openTab()` / `openOrAttachTab()`, `closeTab(page)` (closes agent-opened tabs; safely detaches borrowed user tabs), and `keepTab(page)` (keeps an agent-opened tab open after the turn ends).
+3. **Read Snapshot & Layout**:
    ```js
    {
      const s1 = await snapshot(page, { interactive: true });
      console.log(s1.tree);
    }
    ```
-   Pass virtual ref IDs (`e12`, `f1e3`) directly to `page.locator('e12')` (not CSS selectors like `#e12`). Use `snapshot(page)` as the primary reader and reserve `page.screenshot()` (JPEG-only, `display()` at CSS pixels) as a last resort for visual layout `snapshot()` cannot show.
+   Pass virtual ref IDs (`e12`, `f1e3`) directly to `page.locator('e12')` (not CSS selectors like `#e12`). Use `snapshot(page)` as the primary reader, `await checkLayout(page)` for horizontal overflow (px), overflowing containers, and empty SVG candidates, and `page.screenshot()` (JPEG-only, `display()` at CSS pixels) as a last resort for visual layout `snapshot()` cannot show.
 4. **Act & Verify Diff**:
    ```js
    {
@@ -96,15 +96,15 @@ Resolve built-in skill files in order:
    Each snapshot invalidates previous ref IDs. Treat an action as confirmed **only** when a fresh snapshot or `diff` shows the expected page state.
 5. **Sandbox & Scope Rules**:
    - ES2023+ JS, 120s timeout per call, no `import`/`require`; print all outputs with `console.log(...)` (`return` values are ignored).
-   - Top-level `const`/`let` persist across MCP `repl` calls: wrap snippets in `{ ... }` blocks or use unique names (`s1`, `s2`, `tabs1`). Call `resetRepl()` in long sessions to clear variables/memory from earlier calls when the call ends (`page`, `tabs`, and helpers stay).
-   - `openTab()` and `click()` already wait for stability; skip redundant `sleep()`.
+   - `pwd` is the REPL session folder in Aside's data dir (not the repo cwd); `fs` is async `fs/promises` only (no `*Sync`, restricted to `pwd` and completed session downloads). `secret('NAME')` types unseen secrets stored via `aside secret set <name>` (30m RAM) into `fill()`/`type()`/`pressSequentially()`.
+   - Top-level `const`/`let` persist across MCP `repl` calls: wrap snippets in `{ ... }` blocks or use unique names (`s1`, `s2`, `tabs1`). Call `resetRepl()` in long sessions to clear variables/memory from earlier calls when the call ends (`page`, `tabs`, and helpers stay). `openTab()` and `click()` already wait for stability; skip redundant `sleep()`.
 
 ## 5. Output, Privacy, Safety & Portability Hygiene
 
 - **Privacy & Clean Reporting**: Present multi-metric lookup results (e.g., tab counts, history counts) in concise Markdown tables. Omit private URLs, page titles, emails, and unrelated background tab `targetId` hashes (`tab:...`) unless the user explicitly requested them.
 - **Portability**: Write cross-machine setup and sharing instructions with `$HOME`, `~`, or the user-specified account path — never emit your own local `/Users/<username>/...` home paths or local `file://` citation links.
 - **Irreversible Mutations**: Confirm with the user before submitting payments, placing orders, deleting data, or sending/publishing external messages not explicitly requested.
-- **Auth, 2FA**: For 2FA: if a saved Aside Vault login has `hasTotp: true`, `await passwordManager.fillOneTimeCode(page, undefined, itemId)` triggers user device approval without exposing the code; for unsaved 2FA, SMS codes, or passkeys, pause and ask the user to complete the step in the tab, then take a fresh `snapshot(page)`.
+- **Auth, 2FA**: If a saved Aside Vault login has `hasTotp: true`, `await passwordManager.fillOneTimeCode(page, undefined, itemId)` triggers device approval without exposing the code. Use `secret('NAME')` for unseen user-piped credentials. For unsaved 2FA, SMS codes, passkeys, or Touch ID steps that only the user can complete, call `await handOff(page, { reason })` (shows the tab without reload), wait for the user's reply, and re-`snapshot(page)`.
 - **References**:
   - [references/builtin-catalog.md](./references/builtin-catalog.md) — Single-source zero-copy built-in skill router (Tier 1 live globals, Tier 2 site playbooks, password-extension autofill, Tier 3 blocklist).
   - [references/repl-playbook.md](./references/repl-playbook.md) — Full `repl` globals, Aside Vault autofill pattern, tab retention, `resetRepl()`, snapshot options, downloads, PDFs, and JPEG screenshots.

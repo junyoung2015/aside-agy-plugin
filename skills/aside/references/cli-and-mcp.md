@@ -77,14 +77,17 @@ agy plugin install https://github.com/junyoung2015/aside-agy-plugin
 
 | Tool | Role | Key Arguments |
 | :--- | :--- | :--- |
-| `exec` | Simple read-only lookups in the user's signed-in Aside Browser (`Stays off the chat list`). | `prompt` *(required)*, `agent` *(dynamic per harness: `"antigravity"` \| `"claude-code"` \| `"chatgpt"` \| `"opencode"` \| `"hermes"` \| `"grok-bot"` \| `"other"`)*, `title`, `session_id`, `profile_id`, `session_title` |
-| `repl` | Direct Playwright-style JS manipulation in the user's signed-in Aside Browser (persistent scope, 120s timeout). | `code` *(required)*, `agent` *(dynamic per harness — each agent passes its own ID, never hardcoded)*, `title` *(recommended for Agent Activity UI)*, `profile_id`, `session_title` |
+| `exec` | Simple read-only lookups in the user's signed-in Aside Browser (`Stays off the chat list`). | `prompt` *(required)*, `agent` *(dynamic per harness: `"antigravity"` \| `"claude-code"` \| `"chatgpt"` \| `"opencode"` \| `"hermes"` \| `"grok-bot"` \| `"other"`)*, `title`, `session_id`, `profile_id` *(omit when continuing with `session_id`)*, `session_title` |
+| `repl` | Direct Playwright-style JS manipulation in the user's signed-in Aside Browser (persistent scope, 120s timeout). | `code` *(required)*, `agent` *(dynamic per harness — each agent passes its own ID, never hardcoded)*, `title` *(recommended for Agent Activity UI)*, `profile_id` *(changing it resets REPL variables and attached tabs)*, `session_title` |
 | `browser_profiles` | List `profileId`, labels, and connection status for this host/account. | *(none)* |
 | `memory_search` | Semantic search over Aside's Markdown user memory (`MEMORY.md`, `USER.md`, `projects/*`, `episodic/*`). | `queries` *(1–3 strings, required)*, `max_results` *(1–10, default 5)* |
 
 - **Read-only memory/history MCP mode**: Run `aside mcp --memory` to expose only `memory_search`, `memory_read`, `history_search`, and `history_read` with no browser control.
+- **Native-app Computer Use MCP mode**: Run `aside mcp --computer-use [--app <NAME_OR_BUNDLE_ID>]` (repeatable `--app` allowlist) to expose only a `repl` tool whose sole app API is `computer` (local host only; keeps a task on the chat list; requires `aside settings computer-use enable` first).
 
-## 4. `aside exec` CLI Fallback & Quota Outage Fallback
+## 4. CLI Fallbacks & Unseen Secrets
+
+### `aside exec` Fallback & Quota Outage Fallback
 
 ```bash
 aside exec --agent <agent-id> --title "<task>" --json --timeout 5m "Read <url> and return <fields> only."
@@ -95,10 +98,28 @@ aside exec --agent <agent-id> --title "<task>" --json --timeout 5m "Read <url> a
 - Common `exec` flags: `--agent <AGENT>`, `--title <TITLE>`, `--json`, `--timeout <DURATION>`, `--effort <off|minimal|low|medium|high|xhigh|max|ultrabrowse>`, `-s, --speed <default|fast|ultrafast>`, `-m, --model <MODEL>`, `-p, --provider <PROVIDER>`, `--account <u0|u0:PROFILE_ID>`, `--profile <PROFILE_ID>`, `--host <HOST>`, `--incognito`, `--permission <ask|guard|full-access>`.
 - Exit codes: `0` completed, `1` failed or `--timeout` elapsed, `2` invalid usage.
 
+### Unseen Secrets (`aside secret` & `aside repl --secret`)
+
+Keep credentials out of prompts, code, and disk. Stored secrets live in RAM for **30 minutes** on the local host only (remote `--host` REPLs cannot read them):
+
+```bash
+op read "op://Work/admin/password" | aside secret set pw   # reads stdin (or hidden prompt on a TTY)
+aside secret list                                         # names & expiry only, never values
+aside secret clear pw                                     # forget one secret (omit name to clear all)
+```
+
+Or pass a secret for a single `aside repl` invocation (`NAME=-` reads stdin, `NAME=env:VAR` reads an env var; repeatable; also finds `aside secret set` values):
+
+```bash
+op read "op://Work/admin/password" | aside repl --secret pw=- "await page.locator('e12').fill(secret('pw'))"
+```
+
 ## 5. Session Inspection & Steering
 
 ```bash
 aside session list
+aside session list -n 20 --offset <n>
+aside session inspect <session-id>
 aside session resume <session-id>
 aside session resume <session-id> "Additional lookup instructions"
 aside session steer <session-id> "Focus on section X"
@@ -108,9 +129,15 @@ aside session archive <session-id>
 aside session delete <session-id> --yes   # only with explicit user confirmation
 ```
 
-## 6. Memory, History, Settings & Remote Hosts
+- `list`, `inspect`, `stop`, `archive`, and `resume` support remote hosts.
+- `steer`, `queue`, and `delete` reject non-local hosts; pass `--host local` to target this machine explicitly.
+
+## 6. Accounts, Profiles, Memory, History, Settings & Remote Hosts
 
 ```bash
+aside account list
+aside account status
+aside account use <u0|u0:PROFILE_ID|default>   # default CLI account/profile (local host only)
 aside memory search "<query>" --json
 aside memory list --json
 aside memory show MEMORY.md
@@ -122,4 +149,5 @@ aside host profiles --host <id-or-name>
 aside host use <host>
 aside settings get
 aside settings save-sessions enable|disable
+aside settings computer-use enable|disable
 ```

@@ -6,7 +6,7 @@ Read **only** the matching skill file when a task enters that domain. Never copy
 
 ---
 
-## Tier 1: Live `repl` Global APIs (17 Verified Skills)
+## Tier 1: Live `repl` Global APIs (19 Verified Skills)
 
 All globals below are live inside `aside` MCP `repl`. Read the linked `SKILL.md` **before** calling its global.
 
@@ -26,13 +26,15 @@ All globals below are live inside `aside` MCP `repl`. Read the linked `SKILL.md`
 | **Visual / Coordinate Browsing** | `visual-browse/SKILL.md` | `cua` | Pixel-coordinate fallback **only** for canvas apps (maps, slide/image editors, sliders) where `snapshot()` refs fail; `cua.getVisibleScreenshot()` returns JPEG shown at CSS pixels by `display()`. |
 | **Google Images Search** | `image-search/SKILL.md` | `imageSearch` | `imageSearch.search(query, { limit })` returning structured image and source metadata JSON. |
 | **PDF Processing in REPL** | `pdf/SKILL.md` | `aside.pdf` | `extractText`, `renderPages`, `merge`, `split`, `rotate`, `getFormFields`, `fillFormFields`. |
-| **Aside Sessions (`aside.sessions`)** | `aside/SKILL.md` | `aside.sessions` | In external `aside mcp` `repl`, `aside` exposes `aside.sessions.*` and `aside.pdf.*` only (`settings`, `projects`, `routines`, `channels`, and `device` are internal-only). |
+| **Aside Sessions & Settings (`aside.sessions`, `aside.settings`)** | `aside/SKILL.md` | `aside.sessions`, `aside.settings` | In external `aside mcp` `repl`, `aside` exposes `aside.pdf.*`, `aside.sessions.*`, and (non-incognito) `aside.settings.*` (`getAll`, `get`, `set`; `projects`, `routines`, `channels`, and `device` are internal-only). |
 | **Sub-profiles (Multi-Account Isolation)** | `sub-profiles/SKILL.md` | `subProfiles` | Keep the user's primary signed-in account in normal tabs (`openTab(url)`) and isolate each additional account with `subProfiles.create(name)` + `openTab(url, { subProfile: name })` (home page first, click login link; not for Google/Slack/Notion). External MCP `repl` supports `passwordManager.listItemsForPage(page)` / `autofillItem`, while `passwordManager.listItems` and `secrets` are `undefined`. |
-| **Aside Vault (Login, Card & 2FA Autofill)** | `password-manager/SKILL.md` | `passwordManager` | **External MCP 4-method subset only** (non-incognito): `listAccounts()`, `listItemsForPage(page)`, `autofillItem(page, undefined, itemId)`, `fillOneTimeCode(page, undefined, itemId)`. Every fill awaits user approval on their device (up to 90s); secrets never reach the agent. All vault-mutation, TOTP-enrollment, and cross-site search methods in `builtin/password-manager/SKILL.md` are internal-only (`TypeError` over `aside mcp`). |
+| **Aside Vault (Login, Card, 2FA & Signup)** | `password-manager/SKILL.md` | `passwordManager` | **External MCP 5-method subset only** (non-incognito): `listAccounts()`, `listItemsForPage(page)`, `autofillItem(page, undefined, itemId)`, `fillOneTimeCode(page, undefined, itemId)`, and `generatePassword(page, ref, { username, title? })` (saves to Aside Vault). Every fill awaits user approval on their device (up to 90s); secrets never reach the agent. All other vault-mutation, TOTP-enrollment, cross-site search, and rotation methods are internal-only (`TypeError` over `aside mcp`). |
+| **iMessage (macOS)** | `imessage/SKILL.md` | `imessage` | Non-incognito macOS `aside mcp` `repl` only (unavailable in incognito CLI `aside repl`); requires Aside Computer Use / Full Disk Access (+ Automation permission for `send`). Read/search/wait for SMS 2FA (`waitForCode()`), send 1 per call. Confirm recipient & message directly with user instead of emitting Aside-UI `imessage-draft` / `imessage-permission` fences. |
+| **KakaoTalk (macOS, Read-Only)** | `kakaotalk/SKILL.md` | `kakaotalk` | Non-incognito macOS `aside mcp` `repl` only (unavailable in incognito CLI `aside repl`; `settingsGate: experimental.kakaotalk`); requires Aside Computer Use / Full Disk Access. Read-only (`listChats`, `getHistory`, `search`); pass string IDs verbatim. Report permission errors directly instead of emitting Aside-UI `imessage-permission` fences. |
 
 ---
 
-## Tier 2: Chromium Site-Specific UI Playbooks (16 Verified Guides + Autofill Pattern)
+## Tier 2: Chromium Site-Specific UI Playbooks (16 Verified Guides + Autofill & Messaging Patterns)
 
 Pure Chromium/Playwright canonical URLs, scoped `snapshot()` CSS selectors, and keyboard shortcuts (zero proprietary Aside globals):
 
@@ -61,11 +63,18 @@ For `1Password`, `Bitwarden`, `Dashlane`, `LastPass`, `NordPass`, or `Proton Pas
 2. Inspect for an autofill menu or `iframe [origin="<Provider>"]` and select the matching credential item.
 3. **Do NOT use the extension-unlock sections** of `builtin/{1password,bitwarden,dashlane,lastpass,nordpass,proton-pass}/SKILL.md`: `externalPasswordManagers` is `undefined` in external `aside mcp` `repl`. If an extension is locked, ask the user to unlock it directly in Aside Browser.
 
+### User-Voice Messaging Pattern (`builtin/communication/SKILL.md`)
+Before drafting or sending messages as the user across Gmail, Slack, iMessage, KakaoTalk, LinkedIn, or X:
+1. Check `user/writing-style.md` (if present in the account memory folder) and 3–5 recent sent messages to the same recipient to match language, tone, length, greeting, and formatting habits.
+2. Confirm ambiguous recipients, unrequested groups/channels, or wording that commits the user before sending; send only what is approved.
+3. Verify delivery via thread/Sent folder/API result before reporting success. Skip Aside-only `draft-preview` code fences when operating outside Aside's chat UI.
+
 ---
 
 ## Tier 3: Blocklist — Do Not Load or Call from External Agents
 
 | Category | Skills / Globals | Why Excluded |
 | :--- | :--- | :--- |
-| **`undefined` in `aside mcp` `repl`** | `externalPasswordManagers`, `apple-passwords` (`applePasswords`, gated in Aside 2.0), `secure-form` (`secrets`), `channel` (`channel`), `onboarding` (`onboarding`), `imessage` (`imessage`), `kakaotalk` (`kakaotalk`), `computer-use` (`computer`, requires `--computer-use`) | Internal to Aside's own app agent runtime; calling them over `aside mcp` throws `ReferenceError` / `TypeError`. *(Note: `passwordManager` is live in Tier 1 with its 4-method read/autofill subset only.)* |
+| **`undefined` in `aside mcp` `repl`** | `externalPasswordManagers`, `apple-passwords` (`applePasswords`, gated in Aside 2.0), `secure-form` (`secrets`), `channel` (`channel`), `onboarding` (`onboarding`), `computer-use` (`computer`, requires `--computer-use`) | Internal to Aside's own app agent runtime; calling them over `aside mcp` throws `ReferenceError` / `TypeError`. *(Note: `passwordManager` is live in Tier 1 with its 5-method subset only; `imessage` and `kakaotalk` are live in Tier 1 on non-incognito macOS `aside mcp` `repl`.)* |
+| **Internal-Only Vault Rotation** | `password-change` (`builtin/password-change/SKILL.md`) | Uses `savePendingPassword`, `confirmPendingPassword`, `fillItemField`, and `fillPassword`, which throw `TypeError` over `aside mcp` — delegate bulk or compromised password rotation to Aside App or `aside exec`. |
 | **Aside Chat-UI / Harness Conflicts** | `draft-preview`, `visualize`, `imagegen`, `skill-creator`, `docx`, `pptx`, `xlsx` | Emit Aside-only chat code fences (`gmail-draft`, `visual`), route skill creation to Aside's internal skill dir, or duplicate local Python/document tools. |

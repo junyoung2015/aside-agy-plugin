@@ -62,7 +62,7 @@ agy plugin install .
 
 `/aside` 스킬(`skills/aside/`)과 `aside_mcp` 서버가 함께 등록됩니다. 단일 크로스플랫폼 Node 런처(`"command": "node"`, `"args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.mjs"]`, `"timeoutSeconds": 600`)가 `ASIDE_BIN`, `PATH`/`PATHEXT`, Windows(`%ASIDE_CLI_INSTALL_DIR%\current\aside.exe`, `%LOCALAPPDATA%\Aside\CLI\current\aside.exe`, `%USERPROFILE%\.local\bin\aside.exe`), macOS/Linux(`$HOME/.local/bin/aside`, `/opt/homebrew/bin/aside`, `/usr/local/bin/aside`) 순으로 실행 파일을 자동 탐색합니다.
 
-> **사전 요구사항:** Option A는 `PATH`에 **Node.js (v18+)**가 필요합니다. GUI 앱의 `PATH`에서 Node.js를 찾을 수 없다면 Node.js 없이 `aside` 실행 파일을 직접 등록하는 **Option B**(`install-all-harnesses.sh` / `install-all-harnesses.ps1`)를 사용하세요.
+> **사전 요구사항:** Option A는 `PATH`에 **Node.js (v18+)**가 필요합니다. `nvm`, `fnm`, `asdf`, `volta` 등 셸 버전 관리자로만 설치해 GUI 호스트의 `PATH`에서 `node`를 찾지 못하는 환경이라면, Node.js 없이 `aside` 실행 파일을 직접 등록하는 **Option B**(`install-all-harnesses.sh` / `install-all-harnesses.ps1`)를 사용하세요.
 
 ### 2. Antigravity · Claude Code · Codex 통합
 

@@ -41,7 +41,7 @@ $asideBin = Join-Path $env:LOCALAPPDATA 'Aside\CLI\current\aside.exe'
 ```bash
 agy plugin install https://github.com/junyoung2015/aside-agy-plugin
 ```
-- Uses a single cross-platform `mcp_config.json` entry (`"command": "node"`, `"args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.mjs"]`, `"timeoutSeconds": 600`) — requires `node` on `PATH` and avoids `/bin/bash` and the WindowsApps `python3`/`bash` alias traps.
+- Uses a single cross-platform `mcp_config.json` entry (`"command": "node"`, `"args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.mjs"]`, `"timeoutSeconds": 600`) — requires `node` on `PATH` and avoids `/bin/bash` and the WindowsApps `python3`/`bash` alias traps. If Node.js is installed only via `nvm`, `fnm`, `asdf`, or `volta` and a GUI host does not inherit login-shell `PATH`, use **Option B**, which registers the `aside` binary directly without Node.js.
 - `run-aside-mcp.mjs` resolves `aside` dynamically in order: `ASIDE_BIN` → `PATH`/`PATHEXT` → Windows (`%ASIDE_CLI_INSTALL_DIR%\current\aside.exe`, `%LOCALAPPDATA%\Aside\CLI\current\aside.exe`, `%USERPROFILE%\.local\bin\aside.exe`) or macOS/Linux (`$HOME/.local/bin/aside`, `/opt/homebrew/bin/aside`, `/usr/local/bin/aside`).
 - Exposes the `aside_mcp` server and `/aside` skill across all workspaces automatically.
 

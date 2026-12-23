@@ -58,7 +58,7 @@ agy plugin install .
 
 The plugin bundles `/aside` (`skills/aside/`) and registers the `aside_mcp` stdio server via a single cross-platform Node launcher (`"command": "node"`, `"args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.mjs"]`, `"timeoutSeconds": 600`), automatically resolving `aside` across `ASIDE_BIN`, `PATH`/`PATHEXT`, Windows (`%ASIDE_CLI_INSTALL_DIR%\current\aside.exe`, `%LOCALAPPDATA%\Aside\CLI\current\aside.exe`, `%USERPROFILE%\.local\bin\aside.exe`), and macOS/Linux (`$HOME/.local/bin/aside`, `/opt/homebrew/bin/aside`, `/usr/local/bin/aside`).
 
-> **Prerequisite:** Option A requires **Node.js (v18+)** on `PATH`. If Node.js is not available on your GUI app's `PATH`, use **Option B** (`install-all-harnesses.sh` / `install-all-harnesses.ps1`), which registers the `aside` binary directly without Node.js.
+> **Prerequisite:** Option A requires **Node.js (v18+)** on `PATH`. If Node.js is installed only via a shell version manager (`nvm`, `fnm`, `asdf`, `volta`) and your GUI host does not inherit login-shell `PATH`, use **Option B** (`install-all-harnesses.sh` / `install-all-harnesses.ps1`), which registers the `aside` binary directly without Node.js.
 
 ### Option B: All Harnesses (`Antigravity` + `Claude Code` + `Codex`)
 

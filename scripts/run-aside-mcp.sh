@@ -18,46 +18,53 @@ to_posix_path() {
   fi
 }
 
-CANDIDATES=()
-if [[ -n "${ASIDE_BIN:-}" ]]; then
-  CANDIDATES+=("$(to_posix_path "${ASIDE_BIN}")")
-fi
-
-if [[ "${IS_WIN}" -eq 1 ]]; then
-  WIN_PATH_EXE="$(command -v aside.exe 2>/dev/null || true)"
-  if [[ -n "${WIN_PATH_EXE}" ]]; then
-    CANDIDATES+=("${WIN_PATH_EXE}")
-  fi
-fi
-
-PATH_BIN="$(command -v aside 2>/dev/null || true)"
-if [[ -n "${PATH_BIN}" ]]; then
-  CANDIDATES+=("${PATH_BIN}")
-fi
-
-if [[ "${IS_WIN}" -eq 1 ]]; then
-  if [[ -n "${ASIDE_CLI_INSTALL_DIR:-}" ]]; then
-    CANDIDATES+=("$(to_posix_path "${ASIDE_CLI_INSTALL_DIR}")/current/aside.exe")
-  fi
-  if [[ -n "${LOCALAPPDATA:-}" ]]; then
-    CANDIDATES+=("$(to_posix_path "${LOCALAPPDATA}")/Aside/CLI/current/aside.exe")
-  fi
-  CANDIDATES+=("${HOME}/.local/bin/aside.exe")
-fi
-
-CANDIDATES+=(
-  "${HOME}/.local/bin/aside"
-  "/opt/homebrew/bin/aside"
-  "/usr/local/bin/aside"
-)
-
 ASIDE_BIN_FOUND=""
-for candidate in "${CANDIDATES[@]}"; do
-  if [[ -n "${candidate}" && -f "${candidate}" && -x "${candidate}" ]]; then
-    ASIDE_BIN_FOUND="${candidate}"
-    break
+if [[ -n "${ASIDE_BIN:-}" ]]; then
+  EXPLICIT_ASIDE_BIN="$(to_posix_path "${ASIDE_BIN}")"
+  if [[ -f "${EXPLICIT_ASIDE_BIN}" && -x "${EXPLICIT_ASIDE_BIN}" ]]; then
+    ASIDE_BIN_FOUND="${EXPLICIT_ASIDE_BIN}"
+  else
+    echo "Error: ASIDE_BIN='${ASIDE_BIN}' is not an executable file." >&2
+    exit 1
   fi
-done
+else
+  CANDIDATES=()
+
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    WIN_PATH_EXE="$(command -v aside.exe 2>/dev/null || true)"
+    if [[ -n "${WIN_PATH_EXE}" ]]; then
+      CANDIDATES+=("${WIN_PATH_EXE}")
+    fi
+  fi
+
+  PATH_BIN="$(command -v aside 2>/dev/null || true)"
+  if [[ -n "${PATH_BIN}" ]]; then
+    CANDIDATES+=("${PATH_BIN}")
+  fi
+
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    if [[ -n "${ASIDE_CLI_INSTALL_DIR:-}" ]]; then
+      CANDIDATES+=("$(to_posix_path "${ASIDE_CLI_INSTALL_DIR}")/current/aside.exe")
+    fi
+    if [[ -n "${LOCALAPPDATA:-}" ]]; then
+      CANDIDATES+=("$(to_posix_path "${LOCALAPPDATA}")/Aside/CLI/current/aside.exe")
+    fi
+    CANDIDATES+=("${HOME}/.local/bin/aside.exe")
+  fi
+
+  CANDIDATES+=(
+    "${HOME}/.local/bin/aside"
+    "/opt/homebrew/bin/aside"
+    "/usr/local/bin/aside"
+  )
+
+  for candidate in "${CANDIDATES[@]}"; do
+    if [[ -n "${candidate}" && -f "${candidate}" && -x "${candidate}" ]]; then
+      ASIDE_BIN_FOUND="${candidate}"
+      break
+    fi
+  done
+fi
 
 if [[ -z "${ASIDE_BIN_FOUND}" ]]; then
   if [[ "${IS_WIN}" -eq 1 ]]; then

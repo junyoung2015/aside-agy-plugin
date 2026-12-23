@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -35,11 +36,17 @@ function findInPath(binNames) {
 }
 
 function resolveAsideBinary() {
-  const candidates = [];
-
-  if (process.env.ASIDE_BIN) {
-    candidates.push(process.env.ASIDE_BIN);
+  if (process.env.ASIDE_BIN && process.env.ASIDE_BIN.trim()) {
+    if (isExecutableFile(process.env.ASIDE_BIN)) {
+      return process.env.ASIDE_BIN;
+    }
+    process.stderr.write(
+      `Error: ASIDE_BIN='${process.env.ASIDE_BIN}' is not an executable file.\n`
+    );
+    process.exit(1);
   }
+
+  const candidates = [];
 
   const fromPath = findInPath(isWin ? ["aside.exe", "aside"] : ["aside"]);
   if (fromPath) {
@@ -104,5 +111,6 @@ child.on("error", (err) => {
 });
 
 child.on("exit", (code, signal) => {
-  process.exit(signal ? 128 : (code ?? 0));
+  const sigNum = signal ? (os.constants.signals[signal] ?? 0) : 0;
+  process.exit(signal ? 128 + sigNum : (code ?? 0));
 });

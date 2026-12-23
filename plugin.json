@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "aside",
   "displayName": "Aside Browser",
-  "version": "0.3.0",
-  "description": "Orchestrate real signed-in Aside Browser execution (exec lookups, repl UI control, and built-in site APIs) across Antigravity, Claude Code, and Codex.",
+  "version": "0.4.0",
+  "description": "Drive signed-in Aside Browser (exec lookups, repl UI control, and built-in site APIs) from Antigravity, Claude Code, and Codex on macOS, Linux, and Windows.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Check my unread Gmail or Slack messages in my signed-in Aside Browser",

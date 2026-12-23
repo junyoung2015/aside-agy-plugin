@@ -1,30 +1,37 @@
-# Aside Browser Skill & Antigravity Plugin
+# aside-agy-plugin
 
 English | [한국어](./README.ko.md)
 
-Skill and plugin for driving **Aside Browser** (`aside mcp` + `aside` CLI) from **Antigravity** (App and `agy` CLI), **Claude Code**, and **Codex** across **macOS**, **Linux**, and **Windows**. Aside already offers built-in skill installation for Codex, Claude Code, Cursor, OpenCode, and other agents under **Settings > Developers > Skill & MCP (`Aside Skills`)**, so this repo adds **Antigravity** support and refines the default skill's lookup and workflow.
+Cross-platform skill and plugin for driving your signed-in **Aside Browser** (`aside mcp` + `aside` CLI) from **Antigravity** (App & `agy`), **Claude Code**, and **Codex** on **macOS**, **Linux**, and **Windows**.
 
-- **Role division**: Your coding agent leads planning, synthesis, and local edits; Aside executes inside your real signed-in Aside Browser.
-- **Mode routing**:
-  - `exec` for simple read-only lookups & page summaries (with automatic read-only `repl` fallback if upstream quota/provider fails).
-  - `repl` for direct UI clicks, form inputs, tab reuse (`openOrAttachTab`), `snapshot()` diffs, layout checks (`checkLayout`), user handoff for 2FA and passkeys (`handOff`), secret input without exposing plaintext (`secret()`, `aside secret`), Aside Vault autofill and signup password generation (**Touch ID / Windows Hello**), multi-account sub-profiles, downloads and PDFs, `chrome.*` MV3 APIs, `aside.settings`, macOS-only `imessage`/`kakaotalk`, and 30+ built-in site skills (`gmail`, `slack`, `notion`, `googleDocs`, `googleSheets`, `twitter`, `youtube`, `amazon`, `coupang`, `jira`, `linear`, etc.).
+## Why this instead of Aside's built-in skill?
+
+Aside's **Settings > Developers > Skill & MCP (`Aside Skills`)** installs a minimal `aside-browser` stub. Here is what this repo adds:
+
+| Area | Default Aside (`aside-browser` + `aside guide`) | `aside-agy-plugin` (`/aside`) |
+| :--- | :--- | :--- |
+| **Antigravity** | Missing from `aside skills install --target` | Native plugin (`agy plugin install`) + global `~/.gemini/config` wiring (`timeoutSeconds: 600`) |
+| **Windows** | `aside-browser/SKILL.md` hardcodes `install.sh \| bash`; no MCP setup | Node MCP launcher (avoids WindowsApps `python3`/`bash` aliases & stale GUI `PATH`), `install.ps1` file-download steps, PowerShell scripts, NTFS Junctions |
+| **`exec` vs `repl`** | Defaults to `aside exec` even for mutations; no quota fallback | Strict split: read-only `exec` (+ read-only `repl` quota fallback) vs persistent signed-in MCP `repl` |
+| **Built-in skills** | `aside skills list` exposes **9** skills | Zero-copy `references/builtin` link + catalog routes **42** (**19** Tier 1 globals — 17 cross-platform, 2 macOS-only — **16** site playbooks, **6** autofill guides, `communication`) |
+| **MCP guardrails** | No external-MCP allowlist/blocklist | Documents supported subsets (`passwordManager`, `chrome.*`) and blocks **13** internal/unsafe `SKILL.md` entries (+ `externalPasswordManagers`) |
+| **Sync & repair** | Per-agent stubs; `aside update -y` overwrites them | Single `~/.agents/skills/aside` hub across 3 harnesses + `doctor` script (archives stubs, verifies links/MCP, runs live JSON-RPC probe) |
+
+## How it runs
+
+- Your agent plans and edits locally; Aside executes inside your signed-in browser.
+- **`exec`**: simple read-only lookups (falls back to read-only `repl` on quota/provider errors).
+- **MCP `repl`**: persistent UI actions, forms, tabs, 2FA/passkey handoff, secrets (`secret()`), vault autofill (**Touch ID / Windows Hello**), and site APIs.
 
 ## Prerequisites
 
-Install and sign in to Aside CLI first:
+Install and sign in to Aside CLI first (**macOS / Linux:** `curl -fsSL https://releases.aside.com/install.sh | bash && aside update -y && aside login && aside account status`).
 
-**macOS / Linux:**
-```bash
-curl -fsSL https://releases.aside.com/install.sh | bash
-aside update -y
-aside login
-aside account status
-```
+**Windows (PowerShell 5.1+):** download `install.ps1` to a file and run it — **do not use `irm | iex`** (`install.ps1` requires `$PSCommandPath`).
+<details>
+<summary>Windows PowerShell install commands</summary>
 
-**Windows (PowerShell 5.1+):**
 ```powershell
-# Download the signed installer to a file first — do NOT use `irm | iex`
-# (install.ps1 requires $PSCommandPath and rejects piped execution).
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "aside-install-$([guid]::NewGuid().ToString('N')).ps1"
 try {
@@ -33,77 +40,45 @@ try {
 } finally {
   Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
 }
-
 $asideBin = Join-Path $env:LOCALAPPDATA 'Aside\CLI\current\aside.exe'
-& $asideBin update -y
-& $asideBin login
-& $asideBin account status
+& $asideBin update -y; & $asideBin login; & $asideBin account status
 ```
-> Restart already-running GUI apps if `aside` is not yet visible on `PATH` after installing. Note that `https://releases.aside.com/install.cmd` is 404, and `install.sh` supports macOS and Linux only.
+Restart already-running GUI apps if `aside` is missing from `PATH`. (`install.cmd` is 404; `install.sh` is macOS/Linux only.)
+</details>
 
-## Installation
+## Install
 
-### Option A: Antigravity-Only 1-Line Plugin Install (Recommended for Antigravity)
-
+### Option A: Antigravity Plugin (recommended for Antigravity)
 ```bash
 agy plugin install https://github.com/junyoung2015/aside-agy-plugin
 ```
+Local clone: run `agy plugin validate --strict .`, then `agy plugin install .`. Registers `aside_mcp` via `scripts/run-aside-mcp.mjs` (`timeoutSeconds: 600`). Requires **Node.js (v18+)** on `PATH`; if Node comes only from a version manager (`nvm`, `fnm`, `asdf`, `volta`) that your GUI host does not inherit, use **Option B** (registers `aside` directly without Node.js).
 
-Or validate/install a cloned local copy:
-
+### Option B: All 3 Harnesses (Antigravity + Claude Code + Codex)
 ```bash
-agy plugin validate --strict .
-agy plugin install .
-```
-
-The plugin bundles `/aside` (`skills/aside/`) and registers the `aside_mcp` stdio server via a single cross-platform Node launcher (`"command": "node"`, `"args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.mjs"]`, `"timeoutSeconds": 600`), automatically resolving `aside` across `ASIDE_BIN`, `PATH`/`PATHEXT`, Windows (`%ASIDE_CLI_INSTALL_DIR%\current\aside.exe`, `%LOCALAPPDATA%\Aside\CLI\current\aside.exe`, `%USERPROFILE%\.local\bin\aside.exe`), and macOS/Linux (`$HOME/.local/bin/aside`, `/opt/homebrew/bin/aside`, `/usr/local/bin/aside`).
-
-> **Prerequisite:** Option A requires **Node.js (v18+)** on `PATH`. If Node.js is installed only via a shell version manager (`nvm`, `fnm`, `asdf`, `volta`) and your GUI host does not inherit login-shell `PATH`, use **Option B** (`install-all-harnesses.sh` / `install-all-harnesses.ps1`), which registers the `aside` binary directly without Node.js.
-
-### Option B: All Harnesses (`Antigravity` + `Claude Code` + `Codex`)
-
-**macOS / Linux:**
-```bash
+# macOS / Linux
 git clone https://github.com/junyoung2015/aside-agy-plugin.git "$HOME/.agents/aside-agy-plugin"
 "$HOME/.agents/aside-agy-plugin/scripts/install-all-harnesses.sh"
 ```
-
-**Windows (PowerShell):**
 ```powershell
+# Windows (PowerShell)
 git clone https://github.com/junyoung2015/aside-agy-plugin.git (Join-Path $env:USERPROFILE '.agents\aside-agy-plugin')
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:USERPROFILE '.agents\aside-agy-plugin\scripts\install-all-harnesses.ps1')
 ```
-
-This copies `skills/aside` into `$HOME/.agents/skills/aside` (`%USERPROFILE%\.agents\skills\aside`) and runs `doctor.sh --install` (macOS/Linux) or `doctor.ps1 -Install` (Windows), which:
-1. Creates the zero-copy `references/builtin` **symlink** (macOS/Linux) or **absolute-path NTFS Directory Junction** (Windows, no Admin/Developer Mode required) to your active Aside account's `skills/builtin`.
-2. Links `$HOME/.gemini/config/skills/aside`, `$HOME/.claude/skills/aside`, and `$HOME/.codex/skills/aside` (`%USERPROFILE%\...` on Windows) to the canonical skill using symlinks on macOS/Linux or NTFS Directory Junctions on Windows.
-3. Archives conflicting `aside-browser` stubs to `~/.aside/cli/aside-browser-stub.bak` (`%USERPROFILE%\.aside\cli\aside-browser-stub.bak`) as the primary defense and adds `"aside-browser"` to `skills.json` exclusions as defense-in-depth.
-4. Registers `aside mcp` globally in Antigravity (`~/.gemini/config/mcp_config.json`), Claude Code (`claude mcp add -s user`), and Codex (`codex mcp add`).
+Copies `skills/aside` to `~/.agents/skills/aside`, links `references/builtin` and all 3 harnesses (symlinks on macOS/Linux; unprivileged NTFS Junctions on Windows), archives `aside-browser` stubs (plus `skills.json` defense-in-depth), and registers `aside mcp` directly in all 3 harnesses.
 
 ### Option C: Skills CLI (`npx skills`)
-
-**macOS / Linux:**
 ```bash
 npx skills add junyoung2015/aside-agy-plugin -g -y
-"$HOME/.agents/skills/aside/scripts/doctor.sh" --install
+"$HOME/.agents/skills/aside/scripts/doctor.sh" --install   # macOS / Linux
+# Windows: powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:USERPROFILE '.agents\skills\aside\scripts\doctor.ps1') -Install
 ```
 
-**Windows (PowerShell):**
-```powershell
-npx skills add junyoung2015/aside-agy-plugin -g -y
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:USERPROFILE '.agents\skills\aside\scripts\doctor.ps1') -Install
-```
+## Verify & Update
 
-## Verify Setup
+- **Verify:** `"$HOME/.agents/skills/aside/scripts/doctor.sh"` (macOS/Linux) · `powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:USERPROFILE '.agents\skills\aside\scripts\doctor.ps1')` (Windows)
+- **After `aside update -y`:** re-run `doctor.sh --install` or `doctor.ps1 -Install` (also accepts `--install`) to archive recreated `aside-browser` stubs.
 
-**macOS / Linux:**
-```bash
-"$HOME/.agents/skills/aside/scripts/doctor.sh"
-```
+## Docs
 
-**Windows (PowerShell):**
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:USERPROFILE '.agents\skills\aside\scripts\doctor.ps1')
-```
-
-After running `aside update -y`, re-run `"$HOME/.agents/skills/aside/scripts/doctor.sh" --install` (macOS/Linux) or `doctor.ps1 -Install` (Windows; also accepts `--install`) to archive recreated `aside-browser` skill folders automatically.
+[SKILL.md](./skills/aside/SKILL.md) (workflow & routing) · [cli-and-mcp.md](./skills/aside/references/cli-and-mcp.md) (setup, MCP schemas, secrets) · [builtin-catalog.md](./skills/aside/references/builtin-catalog.md) (Tier 1/2/3 map & OS notes) · [repl-playbook.md](./skills/aside/references/repl-playbook.md) (`repl` patterns)

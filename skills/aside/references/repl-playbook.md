@@ -158,7 +158,7 @@ For ref-box debugging:
     await page.locator('e12').fill(secret('pw'));
   }
   ```
-- **Human-only steps (`handOff`)**: For unsaved 2FA/SMS codes, passkeys, CAPTCHAs, or **Touch ID / Windows Hello** steps that only the user can complete, show the tab without reloading and pause for their reply (do not use for clickable buttons or OAuth consent):
+- **Human-only steps (`handOff`)**: For unsaved 2FA/SMS codes, passkeys, or **Touch ID / Windows Hello** steps that only the user can complete, show the tab without reloading and pause for their reply (do not use for clickable buttons or OAuth consent):
   ```js
   {
     await handOff(page, { reason: 'Complete passkey or 2FA step' });

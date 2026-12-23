@@ -65,6 +65,10 @@ if [[ "${IS_WIN}" -eq 1 && "${FORCE_BASH}" -eq 0 && -f "${SCRIPT_DIR}/doctor.ps1
 fi
 
 FAILURES=0
+PY_HINT=""
+if [[ "${IS_WIN}" -eq 1 ]]; then
+  PY_HINT=" (use doctor.ps1 on Windows)"
+fi
 ok()   { printf '[OK]   %s\n' "$1"; }
 fail() { printf '[FAIL] %s\n' "$1" >&2; FAILURES=$((FAILURES + 1)); }
 
@@ -418,7 +422,7 @@ with open(p, "w", encoding="utf-8") as f:
     f.write("\n")
 PY
   else
-    fail "no usable Python runtime found to update ${SKILLS_MANIFEST} (use doctor.ps1 on Windows)"
+    fail "no usable Python runtime found to update ${SKILLS_MANIFEST}${PY_HINT}"
   fi
 fi
 
@@ -455,7 +459,7 @@ PY
     fail "harness skill links mismatch or non-reparse copy: ${SYMLINK_CHECK} (links_are_symlinks=${LINKS_ARE_SYMLINKS})"
   fi
 else
-  fail "no usable Python runtime found to verify harness skill links (use doctor.ps1 on Windows)"
+  fail "no usable Python runtime found to verify harness skill links${PY_HINT}"
 fi
 
 # 5. Shadowing aside-browser stub checks
@@ -508,7 +512,7 @@ with open(cfg_path, "w", encoding="utf-8") as f:
     f.write("\n")
 PY
   else
-    fail "no usable Python runtime found to update ${MCP_CONFIG} (use doctor.ps1 on Windows)"
+    fail "no usable Python runtime found to update ${MCP_CONFIG}${PY_HINT}"
   fi
 fi
 
@@ -533,7 +537,7 @@ PY
       fail "antigravity mcp_config.json aside entry: ${MCP_CHECK} (run with --install)"
     fi
   else
-    fail "no usable Python runtime found to verify ${MCP_CONFIG} (use doctor.ps1 on Windows)"
+    fail "no usable Python runtime found to verify ${MCP_CONFIG}${PY_HINT}"
   fi
 else
   fail "antigravity mcp_config.json not found at ${MCP_CONFIG}"
@@ -577,7 +581,7 @@ PY
         fail "claude ~/.claude.json aside entry: ${CLAUDE_MCP_CHECK} (run with --install)"
       fi
     else
-      fail "no usable Python runtime found to verify ${CLAUDE_JSON} (use doctor.ps1 on Windows)"
+      fail "no usable Python runtime found to verify ${CLAUDE_JSON}${PY_HINT}"
     fi
   else
     fail "claude config not found at ${CLAUDE_JSON}"
@@ -681,7 +685,7 @@ PY
       fail "aside mcp live probe failed: ${PROBE_OUT:-no output}"
     fi
   else
-    fail "no usable Python runtime found for aside mcp live probe (use doctor.ps1 on Windows)"
+    fail "no usable Python runtime found for aside mcp live probe${PY_HINT}"
   fi
 fi
 

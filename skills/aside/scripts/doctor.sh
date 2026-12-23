@@ -1,20 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+IS_WIN=0
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW*|MSYS*|CYGWIN*) IS_WIN=1 ;;
+esac
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ORIG_ARGS=()
 INSTALL_MISSING=0
+FORCE_BASH=0
 
 usage() {
   cat <<'EOF'
-Usage: doctor.sh [--install] [--help]
+Usage: doctor.sh [--install] [--force-bash] [--help]
 
 Verify Aside CLI, Aside login state, unified ~/.agents/skills/aside hub,
-zero-copy references/builtin symlink, Antigravity/Claude/Codex skill links
-and MCP registrations, and live aside mcp tool discovery.
+zero-copy references/builtin link (symlink on macOS/Linux, NTFS junction on Windows),
+Antigravity/Claude/Codex skill links and MCP registrations, and live aside mcp
+tool discovery.
 
 Options:
-  --install   Install/repair missing Aside CLI, skill symlinks, stub archives,
-              and MCP registrations across Antigravity, Claude Code, and Codex.
-  -h, --help  Show this help message and exit.
+  --install     Install/repair missing Aside CLI, skill links, stub archives,
+                and MCP registrations across Antigravity, Claude Code, and Codex.
+  --force-bash  On Windows Git Bash/MSYS2, run the hardened bash implementation
+                instead of delegating to doctor.ps1.
+  -h, --help    Show this help message and exit.
 EOF
 }
 
@@ -22,13 +33,26 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --install)
       INSTALL_MISSING=1
+      ORIG_ARGS+=("$1")
+      shift
+      ;;
+    --force-bash)
+      FORCE_BASH=1
       shift
       ;;
     -h|--help)
+      if [[ "${IS_WIN}" -eq 1 && "${FORCE_BASH}" -eq 0 && -f "${SCRIPT_DIR}/doctor.ps1" ]] && command -v powershell.exe >/dev/null 2>&1; then
+        exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "${SCRIPT_DIR}/doctor.ps1")" "$1"
+      fi
       usage
       exit 0
       ;;
     *)
+      if [[ "${IS_WIN}" -eq 1 && "${FORCE_BASH}" -eq 0 && -f "${SCRIPT_DIR}/doctor.ps1" ]] && command -v powershell.exe >/dev/null 2>&1; then
+        ORIG_ARGS+=("$1")
+        shift
+        continue
+      fi
       echo "Unknown option: $1" >&2
       usage >&2
       exit 2
@@ -36,53 +60,289 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "${IS_WIN}" -eq 1 && "${FORCE_BASH}" -eq 0 && -f "${SCRIPT_DIR}/doctor.ps1" ]] && command -v powershell.exe >/dev/null 2>&1; then
+  exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "${SCRIPT_DIR}/doctor.ps1")" "${ORIG_ARGS[@]+${ORIG_ARGS[@]}}"
+fi
+
 FAILURES=0
 ok()   { printf '[OK]   %s\n' "$1"; }
 fail() { printf '[FAIL] %s\n' "$1" >&2; FAILURES=$((FAILURES + 1)); }
 
-CANON_DIR="${HOME}/.agents/skills/aside"
-BACKUP_DIR="${HOME}/.aside/cli/aside-browser-stub.bak"
+strip_cr() {
+  printf '%s' "${1%$'\r'}"
+}
 
-# 1. Aside binary
-ASIDE_BIN=""
-for candidate in "$(command -v aside 2>/dev/null || true)" "${HOME}/.local/bin/aside" "/opt/homebrew/bin/aside" "/usr/local/bin/aside"; do
-  if [[ -n "${candidate}" && -x "${candidate}" ]]; then
-    ASIDE_BIN="${candidate}"
-    break
+to_posix_path() {
+  local p="$1"
+  if [[ -z "${p}" ]]; then
+    printf ''
+    return
   fi
-done
+  if [[ "${IS_WIN}" -eq 1 ]] && command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "${p}"
+  else
+    printf '%s' "${p}"
+  fi
+}
 
-if [[ -z "${ASIDE_BIN}" && "${INSTALL_MISSING}" -eq 1 ]]; then
-  echo "Installing Aside CLI..."
-  curl -fsSL https://releases.aside.com/install.sh | bash
-  for candidate in "$(command -v aside 2>/dev/null || true)" "${HOME}/.local/bin/aside" "/opt/homebrew/bin/aside" "/usr/local/bin/aside"; do
-    if [[ -n "${candidate}" && -x "${candidate}" ]]; then
-      ASIDE_BIN="${candidate}"
-      break
+to_win_path() {
+  local p="$1"
+  if [[ -z "${p}" ]]; then
+    printf ''
+    return
+  fi
+  if [[ "${IS_WIN}" -eq 1 ]] && command -v cygpath >/dev/null 2>&1; then
+    cygpath -w "${p}"
+  else
+    printf '%s' "${p}"
+  fi
+}
+
+is_cmd_wrapper() {
+  local lower
+  lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  [[ "${lower}" == *.cmd || "${lower}" == *.bat ]]
+}
+
+is_runnable() {
+  local candidate="$1"
+  if [[ -z "${candidate}" ]]; then
+    return 1
+  fi
+  if [[ -x "${candidate}" && ! -d "${candidate}" ]]; then
+    return 0
+  fi
+  if [[ "${IS_WIN}" -eq 1 && -f "${candidate}" ]] && is_cmd_wrapper "${candidate}"; then
+    return 0
+  fi
+  return 1
+}
+
+run_bin() {
+  local bin="$1"
+  shift
+  if [[ "${IS_WIN}" -eq 1 ]] && is_cmd_wrapper "${bin}"; then
+    local win_bin
+    win_bin="$(to_win_path "${bin}")"
+    MSYS_NO_PATHCONV=1 cmd.exe /d /s /c call "${win_bin}" "$@"
+  else
+    "${bin}" "$@"
+  fi
+}
+
+remove_path_safe() {
+  local target="$1"
+  if [[ -L "${target}" ]]; then
+    if [[ "${IS_WIN}" -eq 1 ]]; then
+      local win_target
+      win_target="$(to_win_path "${target}")"
+      MSYS_NO_PATHCONV=1 cmd.exe /c rmdir "${win_target}" >/dev/null 2>&1 || rm -f "${target}"
+    else
+      rm -f "${target}"
+    fi
+    return
+  fi
+  rm -rf "${target}"
+}
+
+link_dir() {
+  local target="$1"
+  local link="$2"
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    local abs_target win_target win_link
+    abs_target="$(cd "${target}" && pwd -P)"
+    win_target="$(to_win_path "${abs_target}")"
+    win_link="$(to_win_path "${link}")"
+    mkdir -p "$(dirname "${link}")"
+    if [[ -e "${link}" || -L "${link}" ]]; then
+      remove_path_safe "${link}"
+    fi
+    MSYS_NO_PATHCONV=1 cmd.exe /c mklink /J "${win_link}" "${win_target}" >/dev/null
+  else
+    mkdir -p "$(dirname "${link}")"
+    if [[ ! -L "${link}" ]]; then
+      rm -rf "${link}"
+    fi
+    ln -sfn "${target}" "${link}"
+  fi
+}
+
+PYTHON_CMD=()
+find_python() {
+  PYTHON_CMD=()
+  local cand
+  for cand in "$(command -v python3 2>/dev/null || true)" "$(command -v python 2>/dev/null || true)"; do
+    if [[ -z "${cand}" || "${cand}" == *WindowsApps* ]]; then
+      continue
+    fi
+    if "${cand}" -c "import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)" >/dev/null 2>&1; then
+      PYTHON_CMD=("${cand}")
+      return 0
     fi
   done
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    if command -v py >/dev/null 2>&1; then
+      if py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)" >/dev/null 2>&1; then
+        PYTHON_CMD=("py" "-3")
+        return 0
+      fi
+    fi
+    for cand in "${HOME}/.local/bin"/python3*.exe; do
+      if [[ -f "${cand}" ]] && "${cand}" -c "import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)" >/dev/null 2>&1; then
+        PYTHON_CMD=("${cand}")
+        return 0
+      fi
+    done
+  fi
+  return 1
+}
+
+run_python() {
+  if [[ "${#PYTHON_CMD[@]}" -eq 0 ]]; then
+    find_python || return 1
+  fi
+  "${PYTHON_CMD[@]}" "$@"
+}
+
+find_aside_bin() {
+  local candidates=("$(command -v aside 2>/dev/null || true)")
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v aside.cmd 2>/dev/null || true)")
+    if [[ -n "${ASIDE_CLI_INSTALL_DIR:-}" ]]; then
+      candidates+=("$(to_posix_path "${ASIDE_CLI_INSTALL_DIR}")/current/aside.exe")
+    fi
+    if [[ -n "${LOCALAPPDATA:-}" ]]; then
+      candidates+=("$(to_posix_path "${LOCALAPPDATA}")/Aside/CLI/current/aside.exe")
+    fi
+    candidates+=("${HOME}/.local/bin/aside.exe")
+  fi
+  candidates+=("${HOME}/.local/bin/aside" "/opt/homebrew/bin/aside" "/usr/local/bin/aside")
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    if is_runnable "${candidate}"; then
+      printf '%s' "${candidate}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+find_agy_bin() {
+  local candidates=("$(command -v agy 2>/dev/null || true)")
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v agy.cmd 2>/dev/null || true)")
+    if [[ -n "${LOCALAPPDATA:-}" ]]; then
+      candidates+=("$(to_posix_path "${LOCALAPPDATA}")/agy/bin/agy.exe")
+    fi
+  fi
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    if is_runnable "${candidate}"; then
+      printf '%s' "${candidate}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+find_claude_bin() {
+  local candidates=("$(command -v claude 2>/dev/null || true)")
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v claude.cmd 2>/dev/null || true)")
+    candidates+=("${HOME}/.local/bin/claude.exe")
+    if [[ -n "${APPDATA:-}" ]]; then
+      candidates+=("$(to_posix_path "${APPDATA}")/npm/claude.cmd")
+    fi
+  fi
+  candidates+=("${HOME}/.local/bin/claude")
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    if is_runnable "${candidate}"; then
+      printf '%s' "${candidate}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+find_codex_bin() {
+  local candidates=("$(command -v codex 2>/dev/null || true)")
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v codex.cmd 2>/dev/null || true)")
+    if [[ -n "${LOCALAPPDATA:-}" ]]; then
+      candidates+=("$(to_posix_path "${LOCALAPPDATA}")/Programs/OpenAI/Codex/bin/codex.exe")
+    fi
+    if [[ -n "${APPDATA:-}" ]]; then
+      candidates+=("$(to_posix_path "${APPDATA}")/npm/codex.cmd")
+    fi
+  fi
+  candidates+=("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex")
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    if is_runnable "${candidate}"; then
+      printf '%s' "${candidate}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+install_aside_cli() {
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    echo "Installing Aside CLI for Windows..."
+    local tmp_ps1
+    tmp_ps1="$(mktemp).ps1"
+    curl -fsSL https://releases.aside.com/install.ps1 -o "${tmp_ps1}"
+    local rc=0
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(to_win_path "${tmp_ps1}")" || rc=$?
+    rm -f "${tmp_ps1}"
+    return "${rc}"
+  fi
+  echo "Installing Aside CLI..."
+  curl -fsSL https://releases.aside.com/install.sh | bash
+}
+
+CANON_DIR="${HOME}/.agents/skills/aside"
+BACKUP_DIR="${HOME}/.aside/cli/aside-browser-stub.bak"
+if [[ "${IS_WIN}" -eq 1 && -n "${LOCALAPPDATA:-}" ]]; then
+  DEFAULT_ASIDE_BIN="$(to_posix_path "${LOCALAPPDATA}")/Aside/CLI/current/aside.exe"
+else
+  DEFAULT_ASIDE_BIN="${HOME}/.local/bin/aside"
 fi
 
-if [[ -n "${ASIDE_BIN}" && -x "${ASIDE_BIN}" ]]; then
-  ASIDE_VER="$("${ASIDE_BIN}" --version 2>/dev/null | head -n 1 || true)"
+# 1. Aside binary
+ASIDE_BIN="$(find_aside_bin || true)"
+
+if [[ -z "${ASIDE_BIN}" && "${INSTALL_MISSING}" -eq 1 ]]; then
+  install_aside_cli || fail "Aside CLI installation failed"
+  ASIDE_BIN="$(find_aside_bin || true)"
+fi
+
+if [[ -n "${ASIDE_BIN}" ]] && is_runnable "${ASIDE_BIN}"; then
+  ASIDE_VER="$(strip_cr "$(run_bin "${ASIDE_BIN}" --version 2>/dev/null | head -n 1 || true)")"
   ok "aside binary: ${ASIDE_BIN} (${ASIDE_VER:-unknown})"
 else
-  fail "aside binary not found (run with --install or install from https://releases.aside.com/install.sh)"
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    fail "aside binary not found (run with --install, or download and execute https://releases.aside.com/install.ps1 as a file)"
+  else
+    fail "aside binary not found (run with --install or install from https://releases.aside.com/install.sh)"
+  fi
 fi
 
 # 2. Aside account login + dynamic builtin path discovery
 BUILTIN_SRC=""
-if [[ -n "${ASIDE_BIN}" && -x "${ASIDE_BIN}" ]]; then
-  ACCOUNT_OUT="$("${ASIDE_BIN}" account list 2>&1 || true)"
+if [[ -n "${ASIDE_BIN}" ]] && is_runnable "${ASIDE_BIN}"; then
+  ACCOUNT_OUT="$(run_bin "${ASIDE_BIN}" account list 2>&1 || true)"
   if printf '%s\n' "${ACCOUNT_OUT}" | grep -q 'signed in'; then
     ok "aside account: signed in"
   else
     fail "aside account not signed in (run: ${ASIDE_BIN} login)"
   fi
 
-  MEM_PATH="$("${ASIDE_BIN}" memory path 2>/dev/null | head -n 1 || true)"
+  MEM_PATH="$(strip_cr "$(run_bin "${ASIDE_BIN}" memory path 2>/dev/null | head -n 1 || true)")"
   if [[ -n "${MEM_PATH}" ]]; then
-    CAND_BUILTIN="$(dirname "${MEM_PATH}")/skills/builtin"
+    MEM_POSIX="$(to_posix_path "${MEM_PATH}")"
+    CAND_BUILTIN="$(dirname "${MEM_POSIX}")/skills/builtin"
     if [[ -d "${CAND_BUILTIN}" ]]; then
       BUILTIN_SRC="${CAND_BUILTIN}"
     fi
@@ -93,8 +353,8 @@ if [[ -z "${BUILTIN_SRC}" && -d "${HOME}/.aside/u/0/skills/builtin" ]]; then
   BUILTIN_SRC="${HOME}/.aside/u/0/skills/builtin"
 fi
 
-# 3. Canonical skill + builtin symlink
-if [[ -f "${CANON_DIR}/SKILL.md" ]] && grep -q '^name: aside$' "${CANON_DIR}/SKILL.md"; then
+# 3. Canonical skill + builtin link (symlink on Unix, NTFS junction on Windows)
+if [[ -f "${CANON_DIR}/SKILL.md" ]] && grep -Eq '^name:[[:space:]]*aside[[:space:]]*$' "${CANON_DIR}/SKILL.md"; then
   ok "canonical skill: ${CANON_DIR}/SKILL.md"
 else
   fail "canonical skill missing or invalid frontmatter at ${CANON_DIR}/SKILL.md"
@@ -108,35 +368,38 @@ fi
 
 if [[ "${INSTALL_MISSING}" -eq 1 && -n "${BUILTIN_SRC}" && -d "${BUILTIN_SRC}" ]]; then
   mkdir -p "${CANON_DIR}/references"
-  if [[ ! -L "${CANON_DIR}/references/builtin" ]]; then
-    rm -rf "${CANON_DIR}/references/builtin"
-  fi
-  ln -sfn "${BUILTIN_SRC}" "${CANON_DIR}/references/builtin"
+  link_dir "${BUILTIN_SRC}" "${CANON_DIR}/references/builtin"
 fi
 
-if [[ -f "${CANON_DIR}/references/builtin/chrome/SKILL.md" && -f "${CANON_DIR}/references/builtin/site-specific/amazon/SKILL.md" ]]; then
-  ok "builtin symlink: ${CANON_DIR}/references/builtin -> $(readlink "${CANON_DIR}/references/builtin" 2>/dev/null || echo "${BUILTIN_SRC}")"
+if [[ -L "${CANON_DIR}/references/builtin" && -f "${CANON_DIR}/references/builtin/chrome/SKILL.md" && -f "${CANON_DIR}/references/builtin/site-specific/amazon/SKILL.md" ]]; then
+  ok "builtin link: ${CANON_DIR}/references/builtin -> $(readlink "${CANON_DIR}/references/builtin" 2>/dev/null || echo "${BUILTIN_SRC}")"
 else
-  fail "builtin symlink broken or missing (${CANON_DIR}/references/builtin)"
+  fail "builtin link broken, missing, or copied (${CANON_DIR}/references/builtin)"
 fi
 
-# 4. Repair & verify harness skill symlinks + stub archiving
+# 4. Repair & verify harness skill links + stub archiving
 if [[ "${INSTALL_MISSING}" -eq 1 ]]; then
   mkdir -p "${BACKUP_DIR}" "${HOME}/.gemini/config/skills" "${HOME}/.claude/skills" "${HOME}/.codex/skills"
-  if [[ -e "${HOME}/.agents/skills/aside-browser" ]]; then
-    rm -rf "${BACKUP_DIR}/agents-aside-browser"
+  if [[ -e "${HOME}/.agents/skills/aside-browser" || -L "${HOME}/.agents/skills/aside-browser" ]]; then
+    remove_path_safe "${BACKUP_DIR}/agents-aside-browser"
     mv "${HOME}/.agents/skills/aside-browser" "${BACKUP_DIR}/agents-aside-browser"
   fi
-  if [[ -e "${HOME}/.claude/skills/aside-browser" ]]; then
-    rm -rf "${BACKUP_DIR}/claude-aside-browser"
+  if [[ -e "${HOME}/.claude/skills/aside-browser" || -L "${HOME}/.claude/skills/aside-browser" ]]; then
+    remove_path_safe "${BACKUP_DIR}/claude-aside-browser"
     mv "${HOME}/.claude/skills/aside-browser" "${BACKUP_DIR}/claude-aside-browser"
   fi
-  ln -sfn "${CANON_DIR}" "${HOME}/.gemini/config/skills/aside"
-  ln -sfn "../../.agents/skills/aside" "${HOME}/.claude/skills/aside"
-  ln -sfn "${CANON_DIR}" "${HOME}/.codex/skills/aside"
+  link_dir "${CANON_DIR}" "${HOME}/.gemini/config/skills/aside"
+  if [[ "${IS_WIN}" -eq 1 ]]; then
+    # NTFS junctions resolve relative targets against CWD, so always pass an absolute path.
+    link_dir "${CANON_DIR}" "${HOME}/.claude/skills/aside"
+  else
+    link_dir "../../.agents/skills/aside" "${HOME}/.claude/skills/aside"
+  fi
+  link_dir "${CANON_DIR}" "${HOME}/.codex/skills/aside"
 
   SKILLS_MANIFEST="${HOME}/.gemini/config/skills.json"
-  python3 - "${SKILLS_MANIFEST}" <<'PY'
+  if find_python; then
+    run_python - "$(to_win_path "${SKILLS_MANIFEST}")" <<'PY'
 import json, os, sys
 p = sys.argv[1]
 os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -145,6 +408,8 @@ if os.path.exists(p):
     with open(p, "r", encoding="utf-8") as f:
         data = json.load(f)
 exc = data.get("exclude", [])
+if not isinstance(exc, list):
+    exc = [str(exc)]
 if "aside-browser" not in exc:
     exc.append("aside-browser")
 data["exclude"] = exc
@@ -152,36 +417,51 @@ with open(p, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
     f.write("\n")
 PY
+  else
+    fail "no usable Python runtime found to update ${SKILLS_MANIFEST} (use doctor.ps1 on Windows)"
+  fi
 fi
 
-SYMLINK_CHECK="$(python3 - "${CANON_DIR}" <<'PY'
+if find_python; then
+  SYMLINK_CHECK="$(run_python - "$(to_win_path "${CANON_DIR}")" "$(to_win_path "${HOME}")" <<'PY'
 import os, sys
-canon = os.path.realpath(os.path.join(sys.argv[1], "SKILL.md"))
+canon_dir, home_dir = sys.argv[1], sys.argv[2]
+canon = os.path.normcase(os.path.realpath(os.path.join(canon_dir, "SKILL.md")))
 targets = {
-    "antigravity": os.path.expanduser("~/.gemini/config/skills/aside/SKILL.md"),
-    "claude": os.path.expanduser("~/.claude/skills/aside/SKILL.md"),
-    "codex": os.path.expanduser("~/.codex/skills/aside/SKILL.md"),
+    "antigravity": os.path.join(home_dir, ".gemini", "config", "skills", "aside", "SKILL.md"),
+    "claude": os.path.join(home_dir, ".claude", "skills", "aside", "SKILL.md"),
+    "codex": os.path.join(home_dir, ".codex", "skills", "aside", "SKILL.md"),
 }
 bad = []
 for name, path in targets.items():
-    if not os.path.exists(path) or os.path.realpath(path) != canon:
-        bad.append(f"{name}={os.path.realpath(path)}")
+    resolved = os.path.normcase(os.path.realpath(path))
+    if not os.path.exists(path) or resolved != canon:
+        bad.append(f"{name}={resolved}")
 if bad:
     print("FAIL " + ", ".join(bad))
 else:
     print("OK antigravity,claude,codex -> " + canon)
 PY
 )"
-if [[ "${SYMLINK_CHECK}" == OK* ]]; then
-  ok "harness skill symlinks: ${SYMLINK_CHECK#OK }"
+  LINKS_ARE_SYMLINKS=1
+  for ldir in "${HOME}/.gemini/config/skills/aside" "${HOME}/.claude/skills/aside" "${HOME}/.codex/skills/aside"; do
+    if [[ ! -L "${ldir}" ]]; then
+      LINKS_ARE_SYMLINKS=0
+    fi
+  done
+  if [[ "${SYMLINK_CHECK}" == OK* && "${LINKS_ARE_SYMLINKS}" -eq 1 ]]; then
+    ok "harness skill links: ${SYMLINK_CHECK#OK }"
+  else
+    fail "harness skill links mismatch or non-reparse copy: ${SYMLINK_CHECK} (links_are_symlinks=${LINKS_ARE_SYMLINKS})"
+  fi
 else
-  fail "harness skill symlinks mismatch: ${SYMLINK_CHECK}"
+  fail "no usable Python runtime found to verify harness skill links (use doctor.ps1 on Windows)"
 fi
 
 # 5. Shadowing aside-browser stub checks
 STUBS_FOUND=0
 for stub in "${HOME}/.agents/skills/aside-browser" "${HOME}/.claude/skills/aside-browser"; do
-  if [[ -e "${stub}" ]]; then
+  if [[ -e "${stub}" || -L "${stub}" ]]; then
     fail "shadowing stub present: ${stub} (run with --install to archive)"
     STUBS_FOUND=1
   fi
@@ -198,13 +478,16 @@ else
 fi
 
 # 6. Antigravity MCP registration
-TARGET_BIN="${ASIDE_BIN:-${HOME}/.local/bin/aside}"
+TARGET_BIN="$(to_win_path "${ASIDE_BIN:-${DEFAULT_ASIDE_BIN}}")"
+AGY_BIN="$(find_agy_bin || true)"
 MCP_CONFIG="${HOME}/.gemini/config/mcp_config.json"
+
 if [[ "${INSTALL_MISSING}" -eq 1 ]]; then
-  if command -v agy >/dev/null 2>&1; then
-    agy mcp add aside "${TARGET_BIN}" mcp >/dev/null
+  if [[ -n "${AGY_BIN}" ]]; then
+    run_bin "${AGY_BIN}" mcp add aside "${TARGET_BIN}" mcp >/dev/null || true
   fi
-  python3 - "${MCP_CONFIG}" "${TARGET_BIN}" <<'PY'
+  if find_python; then
+    run_python - "$(to_win_path "${MCP_CONFIG}")" "${TARGET_BIN}" <<'PY'
 import json, os, sys
 cfg_path, target_bin = sys.argv[1], sys.argv[2]
 os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
@@ -224,10 +507,14 @@ with open(cfg_path, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
     f.write("\n")
 PY
+  else
+    fail "no usable Python runtime found to update ${MCP_CONFIG} (use doctor.ps1 on Windows)"
+  fi
 fi
 
 if [[ -f "${MCP_CONFIG}" ]]; then
-  MCP_CHECK="$(python3 - "${MCP_CONFIG}" <<'PY'
+  if find_python; then
+    MCP_CHECK="$(run_python - "$(to_win_path "${MCP_CONFIG}")" <<'PY'
 import json, sys
 with open(sys.argv[1], "r", encoding="utf-8") as f:
     data = json.load(f)
@@ -240,17 +527,20 @@ else:
     print(f"OK command={aside.get('command')} timeoutSeconds={aside.get('timeoutSeconds')}")
 PY
 )"
-  if [[ "${MCP_CHECK}" == OK* ]]; then
-    ok "antigravity mcp_config.json: ${MCP_CHECK#OK }"
+    if [[ "${MCP_CHECK}" == OK* ]]; then
+      ok "antigravity mcp_config.json: ${MCP_CHECK#OK }"
+    else
+      fail "antigravity mcp_config.json aside entry: ${MCP_CHECK} (run with --install)"
+    fi
   else
-    fail "antigravity mcp_config.json aside entry: ${MCP_CHECK} (run with --install)"
+    fail "no usable Python runtime found to verify ${MCP_CONFIG} (use doctor.ps1 on Windows)"
   fi
 else
   fail "antigravity mcp_config.json not found at ${MCP_CONFIG}"
 fi
 
-if command -v agy >/dev/null 2>&1; then
-  AGY_LIST_OUT="$(agy mcp list 2>/dev/null || true)"
+if [[ -n "${AGY_BIN}" ]]; then
+  AGY_LIST_OUT="$(run_bin "${AGY_BIN}" mcp list 2>/dev/null || true)"
   if printf '%s\n' "${AGY_LIST_OUT}" | grep -E -q '^aside[[:space:]]+stdio[[:space:]]+enabled'; then
     ok "agy mcp list: aside stdio enabled"
   else
@@ -259,24 +549,18 @@ if command -v agy >/dev/null 2>&1; then
 fi
 
 # 7. Claude Code MCP registration
-CLAUDE_BIN=""
-for candidate in "$(command -v claude 2>/dev/null || true)" "${HOME}/.local/bin/claude"; do
-  if [[ -n "${candidate}" && -x "${candidate}" ]]; then
-    CLAUDE_BIN="${candidate}"
-    break
-  fi
-done
-
+CLAUDE_BIN="$(find_claude_bin || true)"
 CLAUDE_JSON="${HOME}/.claude.json"
 if [[ "${INSTALL_MISSING}" -eq 1 && -n "${CLAUDE_BIN}" ]]; then
-  if ! "${CLAUDE_BIN}" mcp get aside >/dev/null 2>&1; then
-    "${CLAUDE_BIN}" mcp add -s user aside -- "${TARGET_BIN}" mcp >/dev/null
+  if ! run_bin "${CLAUDE_BIN}" mcp get aside >/dev/null 2>&1; then
+    run_bin "${CLAUDE_BIN}" mcp add -s user aside -- "${TARGET_BIN}" mcp >/dev/null
   fi
 fi
 
 if [[ -n "${CLAUDE_BIN}" ]]; then
   if [[ -f "${CLAUDE_JSON}" ]]; then
-    CLAUDE_MCP_CHECK="$(python3 - "${CLAUDE_JSON}" <<'PY'
+    if find_python; then
+      CLAUDE_MCP_CHECK="$(run_python - "$(to_win_path "${CLAUDE_JSON}")" <<'PY'
 import json, sys
 with open(sys.argv[1], "r", encoding="utf-8") as f:
     data = json.load(f)
@@ -287,16 +571,19 @@ else:
     print(f"OK command={aside.get('command')} args={aside.get('args')}")
 PY
 )"
-    if [[ "${CLAUDE_MCP_CHECK}" == OK* ]]; then
-      ok "claude ~/.claude.json: ${CLAUDE_MCP_CHECK#OK }"
+      if [[ "${CLAUDE_MCP_CHECK}" == OK* ]]; then
+        ok "claude ~/.claude.json: ${CLAUDE_MCP_CHECK#OK }"
+      else
+        fail "claude ~/.claude.json aside entry: ${CLAUDE_MCP_CHECK} (run with --install)"
+      fi
     else
-      fail "claude ~/.claude.json aside entry: ${CLAUDE_MCP_CHECK} (run with --install)"
+      fail "no usable Python runtime found to verify ${CLAUDE_JSON} (use doctor.ps1 on Windows)"
     fi
   else
     fail "claude config not found at ${CLAUDE_JSON}"
   fi
 
-  CLAUDE_GET_OUT="$("${CLAUDE_BIN}" mcp get aside 2>/dev/null || true)"
+  CLAUDE_GET_OUT="$(run_bin "${CLAUDE_BIN}" mcp get aside 2>/dev/null || true)"
   if printf '%s\n' "${CLAUDE_GET_OUT}" | grep -q 'User config'; then
     ok "claude mcp get aside: User config registered"
   else
@@ -307,24 +594,17 @@ else
 fi
 
 # 8. Codex MCP registration
-CODEX_BIN=""
-for candidate in "$(command -v codex 2>/dev/null || true)" "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"; do
-  if [[ -n "${candidate}" && -x "${candidate}" ]]; then
-    CODEX_BIN="${candidate}"
-    break
-  fi
-done
-
+CODEX_BIN="$(find_codex_bin || true)"
 CODEX_TOML="${HOME}/.codex/config.toml"
 if [[ "${INSTALL_MISSING}" -eq 1 && -n "${CODEX_BIN}" ]]; then
-  if ! "${CODEX_BIN}" mcp get aside >/dev/null 2>&1; then
-    "${CODEX_BIN}" mcp add aside -- "${TARGET_BIN}" mcp >/dev/null
+  if ! run_bin "${CODEX_BIN}" mcp get aside >/dev/null 2>&1; then
+    run_bin "${CODEX_BIN}" mcp add aside -- "${TARGET_BIN}" mcp >/dev/null
   fi
 fi
 
 if [[ -n "${CODEX_BIN}" ]]; then
   if [[ -f "${CODEX_TOML}" ]]; then
-    if grep -q '^\[mcp_servers\.aside\]' "${CODEX_TOML}"; then
+    if grep -Eq '^\[mcp_servers\.aside\][[:space:]]*$' "${CODEX_TOML}"; then
       ok "codex ~/.codex/config.toml: [mcp_servers.aside] present"
     else
       fail "codex ~/.codex/config.toml missing [mcp_servers.aside] (run with --install)"
@@ -333,8 +613,8 @@ if [[ -n "${CODEX_BIN}" ]]; then
     fail "codex config not found at ${CODEX_TOML}"
   fi
 
-  CODEX_GET_OUT="$("${CODEX_BIN}" mcp get aside 2>/dev/null || true)"
-  if printf '%s\n' "${CODEX_GET_OUT}" | grep -q 'enabled: true'; then
+  CODEX_GET_OUT="$(run_bin "${CODEX_BIN}" mcp get aside 2>/dev/null || true)"
+  if printf '%s\n' "${CODEX_GET_OUT}" | grep -Eq 'enabled:[[:space:]]*true'; then
     ok "codex mcp get aside: enabled: true"
   else
     fail "codex mcp get aside missing or disabled"
@@ -344,8 +624,9 @@ else
 fi
 
 # 9. Live aside mcp JSON-RPC probe
-if [[ -n "${ASIDE_BIN}" && -x "${ASIDE_BIN}" ]]; then
-  PROBE_OUT="$(python3 - "${ASIDE_BIN}" <<'PY'
+if [[ -n "${ASIDE_BIN}" ]] && is_runnable "${ASIDE_BIN}"; then
+  if find_python; then
+    PROBE_OUT="$(run_python - "$(to_win_path "${ASIDE_BIN}")" <<'PY'
 import json, subprocess, sys
 bin_path = sys.argv[1]
 proc = subprocess.Popen(
@@ -354,6 +635,8 @@ proc = subprocess.Popen(
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
     text=True,
+    encoding="utf-8",
+    errors="replace",
 )
 reqs = [
     {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "aside-doctor", "version": "1.0"}}},
@@ -365,6 +648,10 @@ try:
     out, err = proc.communicate(payload, timeout=8)
 except subprocess.TimeoutExpired:
     proc.kill()
+    try:
+        proc.wait(timeout=2)
+    except Exception:
+        pass
     print("FAIL timeout")
     sys.exit(1)
 
@@ -388,10 +675,13 @@ if missing:
 print(f"OK tools={','.join(tools)}")
 PY
 )" || true
-  if [[ "${PROBE_OUT}" == OK* ]]; then
-    ok "aside mcp live probe: ${PROBE_OUT#OK }"
+    if [[ "${PROBE_OUT}" == OK* ]]; then
+      ok "aside mcp live probe: ${PROBE_OUT#OK }"
+    else
+      fail "aside mcp live probe failed: ${PROBE_OUT:-no output}"
+    fi
   else
-    fail "aside mcp live probe failed: ${PROBE_OUT:-no output}"
+    fail "no usable Python runtime found for aside mcp live probe (use doctor.ps1 on Windows)"
   fi
 fi
 

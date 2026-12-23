@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "mcp": {
-      "command": "/bin/bash",
-      "args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.sh"],
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/scripts/run-aside-mcp.mjs"],
       "timeoutSeconds": 600
     }
   }

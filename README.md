@@ -10,7 +10,7 @@ Aside's **Settings > Developers > Skill & MCP (`Aside Skills`)** installs a mini
 
 | Area | Default Aside (`aside-browser` + `aside guide`) | `aside-agy-plugin` (`/aside`) |
 | :--- | :--- | :--- |
-| **Antigravity** | Missing from `aside skills install --target` | Native plugin (`agy plugin install`) + global `~/.gemini/config` wiring (`timeoutSeconds: 600`) |
+| **Antigravity** | `aside skills install --target antigravity` installs only the minimal `aside-browser` stub (`~/.gemini/config/skills/aside-browser`), which still hardcodes `install.sh \| bash` on Windows | Native plugin (`agy plugin install`) + global `~/.gemini/config/mcp_config.json` (`timeoutSeconds: 600`), Windows `install.ps1` handling, zero-copy builtin catalog, external MCP guardrails, and multi-harness `doctor` sync |
 | **Windows** | `aside-browser/SKILL.md` hardcodes `install.sh \| bash`; no MCP setup | Node MCP launcher (avoids WindowsApps `python3`/`bash` aliases & stale GUI `PATH`), `install.ps1` file-download steps, PowerShell scripts, NTFS Junctions |
 | **`exec` vs `repl`** | Defaults to `aside exec` even for mutations; no quota fallback | Strict split: read-only `exec` (+ read-only `repl` quota fallback) vs persistent signed-in MCP `repl` |
 | **Built-in skills** | `aside skills list` exposes **9** skills | Zero-copy `references/builtin` link + catalog routes **42** (**19** Tier 1 globals — 17 cross-platform, 2 macOS-only — **16** site playbooks, **6** autofill guides, `communication`) |
@@ -77,7 +77,7 @@ npx skills add junyoung2015/aside-agy-plugin -g -y
 ## Verify & Update
 
 - **Verify:** `"$HOME/.agents/skills/aside/scripts/doctor.sh"` (macOS/Linux) · `powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:USERPROFILE '.agents\skills\aside\scripts\doctor.ps1')` (Windows)
-- **After `aside update -y`:** re-run `doctor.sh --install` or `doctor.ps1 -Install` (also accepts `--install`) to archive recreated `aside-browser` stubs.
+- **After `aside update -y`:** re-run `doctor.sh --install` or `doctor.ps1 -Install` (also accepts `--install`) to archive recreated `aside-browser` stubs across `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/config/skills`, and `~/.codex/skills`.
 
 ## Docs
 

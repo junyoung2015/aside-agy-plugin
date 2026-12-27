@@ -18,13 +18,21 @@ to_posix_path() {
   fi
 }
 
+trim_ws() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "${s}"
+}
+
+TRIMMED_ASIDE_BIN="$(trim_ws "${ASIDE_BIN:-}")"
 ASIDE_BIN_FOUND=""
-if [[ -n "${ASIDE_BIN:-}" ]]; then
-  EXPLICIT_ASIDE_BIN="$(to_posix_path "${ASIDE_BIN}")"
+if [[ -n "${TRIMMED_ASIDE_BIN}" ]]; then
+  EXPLICIT_ASIDE_BIN="$(to_posix_path "${TRIMMED_ASIDE_BIN}")"
   if [[ -f "${EXPLICIT_ASIDE_BIN}" && -x "${EXPLICIT_ASIDE_BIN}" ]]; then
     ASIDE_BIN_FOUND="${EXPLICIT_ASIDE_BIN}"
   else
-    echo "Error: ASIDE_BIN='${ASIDE_BIN}' is not an executable file." >&2
+    echo "Error: ASIDE_BIN='${TRIMMED_ASIDE_BIN}' is not an executable file." >&2
     exit 1
   fi
 else

@@ -417,13 +417,17 @@ $clSkills = Join-Path (Join-Path (Join-Path $UserHome '.claude') 'skills') 'asid
 $cxSkills = Join-Path (Join-Path (Join-Path $UserHome '.codex') 'skills') 'aside'
 $agStub = Join-Path (Join-Path (Join-Path $UserHome '.agents') 'skills') 'aside-browser'
 $clStub = Join-Path (Join-Path (Join-Path $UserHome '.claude') 'skills') 'aside-browser'
+$gmStub = Join-Path (Join-Path $geminiCfgDir 'skills') 'aside-browser'
+$cxStub = Join-Path (Join-Path (Join-Path $UserHome '.codex') 'skills') 'aside-browser'
 $skillsJson = Join-Path $geminiCfgDir 'skills.json'
 
 if ($Install) {
     New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
     foreach ($pair in @(
         @{ Src = $agStub; Dst = (Join-Path $backupDir 'agents-aside-browser') },
-        @{ Src = $clStub; Dst = (Join-Path $backupDir 'claude-aside-browser') }
+        @{ Src = $clStub; Dst = (Join-Path $backupDir 'claude-aside-browser') },
+        @{ Src = $gmStub; Dst = (Join-Path $backupDir 'gemini-aside-browser') },
+        @{ Src = $cxStub; Dst = (Join-Path $backupDir 'codex-aside-browser') }
     )) {
         if ($null -ne (Get-Item -LiteralPath $pair.Src -Force -ErrorAction SilentlyContinue)) {
             Remove-PathSafe -LiteralPath $pair.Dst
@@ -483,14 +487,14 @@ if ($badLinks.Count -eq 0) {
 
 # 5. Shadowing aside-browser stub checks (stub archiving is primary; skills.json is defense-in-depth)
 $stubsFound = 0
-foreach ($stub in @($agStub, $clStub)) {
+foreach ($stub in @($agStub, $clStub, $gmStub, $cxStub)) {
     if ($null -ne (Get-Item -LiteralPath $stub -Force -ErrorAction SilentlyContinue)) {
         Write-Fail "shadowing stub present: $stub (run with -Install to archive)"
         $stubsFound++
     }
 }
 if ($stubsFound -eq 0) {
-    Write-Ok 'no shadowing aside-browser stub in ~/.agents/skills or ~/.claude/skills'
+    Write-Ok 'no shadowing aside-browser stub in ~/.agents/skills, ~/.claude/skills, ~/.gemini/config/skills, or ~/.codex/skills'
 }
 
 try {

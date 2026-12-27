@@ -52,7 +52,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $srcSkill 'SKILL.md') -PathType Leaf
 New-Item -ItemType Directory -Path $skillsRoot -Force | Out-Null
 $destItem = Get-Item -LiteralPath $destSkill -Force -ErrorAction SilentlyContinue
 if ($null -ne $destItem -and (($destItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
-    [IO.Directory]::Delete($destItem.FullName)
+    Remove-PathSafe -LiteralPath $destSkill
 }
 New-Item -ItemType Directory -Path $destSkill -Force | Out-Null
 

@@ -36,12 +36,13 @@ function findInPath(binNames) {
 }
 
 function resolveAsideBinary() {
-  if (process.env.ASIDE_BIN && process.env.ASIDE_BIN.trim()) {
-    if (isExecutableFile(process.env.ASIDE_BIN)) {
-      return process.env.ASIDE_BIN;
+  const explicitAsideBin = (process.env.ASIDE_BIN ?? "").trim();
+  if (explicitAsideBin) {
+    if (isExecutableFile(explicitAsideBin)) {
+      return explicitAsideBin;
     }
     process.stderr.write(
-      `Error: ASIDE_BIN='${process.env.ASIDE_BIN}' is not an executable file.\n`
+      `Error: ASIDE_BIN='${explicitAsideBin}' is not an executable file.\n`
     );
     process.exit(1);
   }

@@ -34,7 +34,7 @@ $asideBin = Join-Path $env:LOCALAPPDATA 'Aside\CLI\current\aside.exe'
 ```
 > **Windows `PATH` & Env-Var Notes:**
 > - Aside Desktop does **not** bundle `aside.exe`; `install.ps1` installs `aside.exe` separately under `%LOCALAPPDATA%\Aside\CLI\versions\win-<arch>\<ver>\`, links `%LOCALAPPDATA%\Aside\CLI\current` as an NTFS Directory Junction, and appends `current` to User `PATH` (`HKCU\Environment\Path`). Already-running GUI apps (Antigravity, terminals) keep their stale inherited `PATH` until restarted, so the plugin launcher (`scripts/run-aside-mcp.mjs`) and `doctor.ps1` auto-discover `%LOCALAPPDATA%\Aside\CLI\current\aside.exe` directly.
-> - `install.ps1` uses `ASIDE_CLI_INSTALL_DIR` for binaries/junction (default `%LOCALAPPDATA%\Aside\CLI`), whereas `aside.exe --help` describes `ASIDE_CLI_INSTALL_DIR` as the state directory for `auth.json` and `config.json` (default `~/.aside/cli`). Launchers guard any `ASIDE_CLI_INSTALL_DIR` probe with an executable-file check.
+> - `install.ps1` accepts `-InstallDirectory` (from `ASIDE_CLI_INSTALL_DIR`, default `%LOCALAPPDATA%\Aside\CLI`) and `-SkipPathUpdate` (or `ASIDE_CLI_SKIP_PATH=1` to skip editing User `PATH`). The inner Windows installer temporarily sets `$env:ASIDE_CLI_INSTALL_DIR` while running `aside.exe prepare-native-cache`, which explains why `aside.exe --help` describes `ASIDE_CLI_INSTALL_DIR` as the state directory for `auth.json` and `config.json` (default `~/.aside/cli`). Launchers guard any `ASIDE_CLI_INSTALL_DIR` probe with an executable-file check.
 > - `https://releases.aside.com/install.cmd` does not exist (404), and `install.sh` supports macOS and Linux only.
 
 ### Option A: Antigravity-Only 1-Line Plugin Install (Recommended for Antigravity App / `agy`)
@@ -136,7 +136,7 @@ $doctor = Join-Path $env:USERPROFILE '.agents\skills\aside\scripts\doctor.ps1'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $doctor
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $doctor -Install   # also accepts --install
 ```
-> `aside update -y` recreates `~/.agents/skills/aside-browser` and `~/.claude/skills/aside-browser` (`%USERPROFILE%\.agents\skills\aside-browser` and `%USERPROFILE%\.claude\skills\aside-browser`) stubs — note that the upstream stub currently hardcodes `curl ... install.sh | bash` even on Windows. Re-running `doctor.sh --install` / `doctor.ps1 -Install` archives them to `~/.aside/cli/aside-browser-stub.bak` (`%USERPROFILE%\.aside\cli\aside-browser-stub.bak`) so `/aside` is never shadowed.
+> `aside update -y` recreates `aside-browser` stubs across `~/.agents/skills/aside-browser`, `~/.claude/skills/aside-browser`, `~/.gemini/config/skills/aside-browser`, and `~/.codex/skills/aside-browser` (`%USERPROFILE%\...` equivalents on Windows) — and `aside skills install --target antigravity` now creates `~/.gemini/config/skills/aside-browser/SKILL.md`, which still hardcodes `curl -fsSL https://releases.aside.com/install.sh | bash` even on Windows. Re-running `doctor.sh --install` / `doctor.ps1 -Install` archives all 4 locations to `~/.aside/cli/aside-browser-stub.bak` (`%USERPROFILE%\.aside\cli\aside-browser-stub.bak`) so `/aside` is never shadowed.
 
 ### Reloading After Setup
 - **Antigravity CLI (`agy`)**: `/skills reload` and `/mcp`.
@@ -162,12 +162,16 @@ Use **symlinks** on macOS/Linux and **unprivileged absolute-path NTFS Directory 
 
 | Tool | Role | Key Arguments |
 | :--- | :--- | :--- |
-| `exec` | Simple read-only lookups in the user's signed-in Aside Browser (`Stays off the chat list`). | `prompt` *(required)*, `agent` *(dynamic per harness: `"antigravity"` \| `"claude-code"` \| `"chatgpt"` \| `"opencode"` \| `"hermes"` \| `"grok-bot"` \| `"other"`)*, `title`, `session_id`, `profile_id` *(omit when continuing with `session_id`)*, `session_title` |
-| `repl` | Direct Playwright-style JS manipulation in the user's signed-in Aside Browser (persistent scope, 120s timeout). | `code` *(required)*, `agent` *(dynamic per harness — each agent passes its own ID, never hardcoded)*, `title` *(recommended for Agent Activity UI)*, `profile_id` *(changing it resets REPL variables and attached tabs)*, `session_title` |
+| `exec` | Simple read-only lookups in the user's signed-in Aside Browser (`Stays off the chat list`). | `prompt` *(required)*, `agent` *(dynamic per harness — 9 verified values: `"claude-code"` \| `"chatgpt"` \| `"grok-bot"` \| `"muse"` \| `"antigravity"` \| `"fx"` \| `"opencode"` \| `"hermes"` \| `"other"`)*, `title`, `session_id`, `profile_id` *(omit when continuing with `session_id`)*, `session_title` |
+| `repl` | Direct Playwright-style JS manipulation in the user's signed-in Aside Browser (persistent scope, 120s timeout; `pwd`/`fs` cannot read repo files directly — copy into `pwd` or inline contents). | `code` *(required)*, `agent` *(dynamic per harness — 9 verified values; never hardcoded)*, `title` *(recommended for Agent Activity UI)*, `profile_id` *(changing it resets REPL variables and attached tabs)*, `session_title` |
 | `browser_profiles` | List `profileId`, labels, and connection status for this host/account. | *(none)* |
-| `memory_search` | Semantic search over Aside's Markdown user memory (`MEMORY.md`, `USER.md`, `projects/*`, `episodic/*`). | `queries` *(1–3 strings, required)*, `max_results` *(1–10, default 5)* |
+| `memory_search` | Semantic search over Aside's Markdown user memory (`MEMORY.md`, `USER.md`, `projects/*`, `episodic/*`). Read full notes via returned absolute paths with file tools (keep `~/.aside` read-only). | `queries` *(1–3 strings, required)*, `max_results` *(1–10, default 5)* |
 
-- **Read-only memory/history MCP mode**: Run `aside mcp --memory` to expose only `memory_search`, `memory_read`, `history_search`, and `history_read` with no browser control.
+- **Read-only memory/history MCP mode**: Run `aside mcp --memory` to expose only these 4 tools with no browser control:
+  - `memory_search`: `queries` *(1–3 strings, required)*, `max_results` *(1–10, default 5)* — read full notes via returned absolute paths with file tools.
+  - `memory_read`: `path` *(required)*, `offset`, `limit`.
+  - `history_search`: `queries`, `from`, `to`, `app`, `domain`, `limit`, `offset`.
+  - `history_read`: `ids` *(required)*, `match`, `context_lines`, `offset`.
 - **Native-app Computer Use MCP mode**: Run `aside mcp --computer-use [--app <NAME_OR_BUNDLE_ID>]` (repeatable `--app` allowlist) to expose only a `repl` tool whose sole app API is `computer` (local host only; keeps a task on the chat list; requires `aside settings computer-use enable` first).
   - **Windows UX difference** (`builtin/computer-use/SKILL.md`): unlike macOS background cursors, **every action on Windows takes the foreground screen** (brings the app to front, glows screen edges, replaces the pointer, and locks the user's mouse/keyboard; reading never takes the screen). `setValue` never presses Return; rich paste, click/drag modifiers, hiding apps, and system shortcuts are unavailable; use `Control_L` instead of `Super_L` (refused Windows key); elevated apps, security prompts, and the Start menu/search/taskbar require the user; escape backslashes (`'C:\\dir\\file.txt'`) in JS paths.
 
@@ -206,7 +210,7 @@ Do **not** pipe secrets directly with `|` in Windows PowerShell 5.1:
 - Default `$OutputEncoding` in a fresh PowerShell 5.1 session is `us-ascii` (silently corrupts non-ASCII characters to `??`).
 - `[Text.Encoding]::UTF8` prepends a 3-byte UTF-8 BOM (`EF BB BF`).
 - Even `New-Object Text.UTF8Encoding($false)` still appends trailing `\r\n` (CRLF).
-- Whether `aside.exe secret set` trims trailing `\r\n` is unverified; to avoid trailing CRLF, BOM, or codepage corruption, write raw UTF-8 no-BOM bytes directly via `.NET ProcessStartInfo` (or pipe from Git Bash / `printf '%s'`):
+- Observed `aside.exe secret set` behavior: empty (`0B`) and CRLF-only (`\r\n`) stdin exit `2` (`Error: No value for secret <name> on stdin.`); spaces-only (`"   "`) exits `0` and is stored; non-empty trailing `\r\n` and UTF-8 BOM both exit `0` — whether trailing `\r\n` is trimmed or the BOM is stripped cannot be verified because stored values cannot be read back. Write raw UTF-8 no-BOM bytes directly via `.NET ProcessStartInfo` (or pipe from Git Bash / `printf '%s'`):
 
 ```powershell
 $asideBin = Join-Path $env:LOCALAPPDATA 'Aside\CLI\current\aside.exe'
@@ -258,8 +262,10 @@ aside history read <id>...       # inspect captures/summaries behind ids from hi
 aside host list
 aside host profiles --host <id-or-name>
 aside host use <host>
-aside settings get
+aside usage [--json] [--account <ACCOUNT>]   # read-only weekly credits & reset time (offline after login or with ASIDE_API_TOKEN; else reads running Aside Browser)
+aside settings get                           # omits computer-use and analytics
 aside settings save-sessions enable|disable
 aside settings computer-use enable|disable
+aside settings analytics enable|disable
 ```
-> On Windows, `aside memory path` outputs backslash paths with a trailing LF (`\n`, not `\r\n`), e.g. `%USERPROFILE%\.aside\u\0\memory`.
+> On Windows, `aside memory path` outputs backslash paths with a trailing LF (`\n`, not `\r\n`), e.g. `%USERPROFILE%\.aside\u\0\memory`. `aside usage --json` returns `{ plan: { slug, name, status }, weekly: { remainingPercent, usedPercent, resetsAt }, addOnCredits }`.

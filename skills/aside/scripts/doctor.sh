@@ -209,8 +209,10 @@ run_python() {
 }
 
 find_aside_bin() {
-  local candidates=("$(command -v aside 2>/dev/null || true)")
+  local candidates=()
   if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v aside.exe 2>/dev/null || true)")
+    candidates+=("$(command -v aside 2>/dev/null || true)")
     candidates+=("$(command -v aside.cmd 2>/dev/null || true)")
     if [[ -n "${ASIDE_CLI_INSTALL_DIR:-}" ]]; then
       candidates+=("$(to_posix_path "${ASIDE_CLI_INSTALL_DIR}")/current/aside.exe")
@@ -219,6 +221,8 @@ find_aside_bin() {
       candidates+=("$(to_posix_path "${LOCALAPPDATA}")/Aside/CLI/current/aside.exe")
     fi
     candidates+=("${HOME}/.local/bin/aside.exe")
+  else
+    candidates+=("$(command -v aside 2>/dev/null || true)")
   fi
   candidates+=("${HOME}/.local/bin/aside" "/opt/homebrew/bin/aside" "/usr/local/bin/aside")
   local candidate
@@ -232,12 +236,16 @@ find_aside_bin() {
 }
 
 find_agy_bin() {
-  local candidates=("$(command -v agy 2>/dev/null || true)")
+  local candidates=()
   if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v agy.exe 2>/dev/null || true)")
+    candidates+=("$(command -v agy 2>/dev/null || true)")
     candidates+=("$(command -v agy.cmd 2>/dev/null || true)")
     if [[ -n "${LOCALAPPDATA:-}" ]]; then
       candidates+=("$(to_posix_path "${LOCALAPPDATA}")/agy/bin/agy.exe")
     fi
+  else
+    candidates+=("$(command -v agy 2>/dev/null || true)")
   fi
   local candidate
   for candidate in "${candidates[@]}"; do
@@ -250,13 +258,17 @@ find_agy_bin() {
 }
 
 find_claude_bin() {
-  local candidates=("$(command -v claude 2>/dev/null || true)")
+  local candidates=()
   if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v claude.exe 2>/dev/null || true)")
+    candidates+=("$(command -v claude 2>/dev/null || true)")
     candidates+=("$(command -v claude.cmd 2>/dev/null || true)")
     candidates+=("${HOME}/.local/bin/claude.exe")
     if [[ -n "${APPDATA:-}" ]]; then
       candidates+=("$(to_posix_path "${APPDATA}")/npm/claude.cmd")
     fi
+  else
+    candidates+=("$(command -v claude 2>/dev/null || true)")
   fi
   candidates+=("${HOME}/.local/bin/claude")
   local candidate
@@ -270,8 +282,10 @@ find_claude_bin() {
 }
 
 find_codex_bin() {
-  local candidates=("$(command -v codex 2>/dev/null || true)")
+  local candidates=()
   if [[ "${IS_WIN}" -eq 1 ]]; then
+    candidates+=("$(command -v codex.exe 2>/dev/null || true)")
+    candidates+=("$(command -v codex 2>/dev/null || true)")
     candidates+=("$(command -v codex.cmd 2>/dev/null || true)")
     if [[ -n "${LOCALAPPDATA:-}" ]]; then
       candidates+=("$(to_posix_path "${LOCALAPPDATA}")/Programs/OpenAI/Codex/bin/codex.exe")
@@ -279,6 +293,8 @@ find_codex_bin() {
     if [[ -n "${APPDATA:-}" ]]; then
       candidates+=("$(to_posix_path "${APPDATA}")/npm/codex.cmd")
     fi
+  else
+    candidates+=("$(command -v codex 2>/dev/null || true)")
   fi
   candidates+=("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex")
   local candidate
@@ -294,11 +310,15 @@ find_codex_bin() {
 install_aside_cli() {
   if [[ "${IS_WIN}" -eq 1 ]]; then
     echo "Installing Aside CLI for Windows..."
-    local tmp_ps1
-    tmp_ps1="$(mktemp).ps1"
-    curl -fsSL https://releases.aside.com/install.ps1 -o "${tmp_ps1}"
-    local rc=0
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(to_win_path "${tmp_ps1}")" || rc=$?
+    local tmp_base tmp_ps1 rc=0
+    tmp_base="$(mktemp)"
+    tmp_ps1="${tmp_base}.ps1"
+    rm -f "${tmp_base}"
+    if curl -fsSL https://releases.aside.com/install.ps1 -o "${tmp_ps1}"; then
+      powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(to_win_path "${tmp_ps1}")" || rc=$?
+    else
+      rc=$?
+    fi
     rm -f "${tmp_ps1}"
     return "${rc}"
   fi
@@ -384,14 +404,18 @@ fi
 # 4. Repair & verify harness skill links + stub archiving
 if [[ "${INSTALL_MISSING}" -eq 1 ]]; then
   mkdir -p "${BACKUP_DIR}" "${HOME}/.gemini/config/skills" "${HOME}/.claude/skills" "${HOME}/.codex/skills"
-  if [[ -e "${HOME}/.agents/skills/aside-browser" || -L "${HOME}/.agents/skills/aside-browser" ]]; then
-    remove_path_safe "${BACKUP_DIR}/agents-aside-browser"
-    mv "${HOME}/.agents/skills/aside-browser" "${BACKUP_DIR}/agents-aside-browser"
-  fi
-  if [[ -e "${HOME}/.claude/skills/aside-browser" || -L "${HOME}/.claude/skills/aside-browser" ]]; then
-    remove_path_safe "${BACKUP_DIR}/claude-aside-browser"
-    mv "${HOME}/.claude/skills/aside-browser" "${BACKUP_DIR}/claude-aside-browser"
-  fi
+  for stub_pair in \
+    "${HOME}/.agents/skills/aside-browser|agents-aside-browser" \
+    "${HOME}/.claude/skills/aside-browser|claude-aside-browser" \
+    "${HOME}/.gemini/config/skills/aside-browser|gemini-aside-browser" \
+    "${HOME}/.codex/skills/aside-browser|codex-aside-browser"; do
+    stub_src="${stub_pair%|*}"
+    stub_dst="${BACKUP_DIR}/${stub_pair#*|}"
+    if [[ -e "${stub_src}" || -L "${stub_src}" ]]; then
+      remove_path_safe "${stub_dst}"
+      mv "${stub_src}" "${stub_dst}"
+    fi
+  done
   link_dir "${CANON_DIR}" "${HOME}/.gemini/config/skills/aside"
   if [[ "${IS_WIN}" -eq 1 ]]; then
     # NTFS junctions resolve relative targets against CWD, so always pass an absolute path.
@@ -403,24 +427,45 @@ if [[ "${INSTALL_MISSING}" -eq 1 ]]; then
 
   SKILLS_MANIFEST="${HOME}/.gemini/config/skills.json"
   if find_python; then
-    run_python - "$(to_win_path "${SKILLS_MANIFEST}")" <<'PY'
+    if ! SKILLS_UPD_ERR="$(run_python - "$(to_win_path "${SKILLS_MANIFEST}")" 2>&1 <<'PY'
 import json, os, sys
 p = sys.argv[1]
-os.makedirs(os.path.dirname(p), exist_ok=True)
-data = {}
-if os.path.exists(p):
-    with open(p, "r", encoding="utf-8") as f:
-        data = json.load(f)
-exc = data.get("exclude", [])
-if not isinstance(exc, list):
-    exc = [str(exc)]
-if "aside-browser" not in exc:
-    exc.append("aside-browser")
-data["exclude"] = exc
-with open(p, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
+os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+try:
+    data = {}
+    if os.path.exists(p):
+        with open(p, "r", encoding="utf-8-sig") as f:
+            raw = f.read()
+        data = json.loads(raw) if raw.strip() else {}
+    if not isinstance(data, dict):
+        raise ValueError("root JSON value must be an object")
+    raw_exc = data.get("exclude")
+    if raw_exc is None:
+        raw_items = []
+    elif isinstance(raw_exc, list):
+        raw_items = raw_exc
+    else:
+        raw_items = [raw_exc]
+    exc = []
+    for item in raw_items:
+        if item is None:
+            continue
+        s = str(item)
+        if s.strip() and s not in exc:
+            exc.append(s)
+    if "aside-browser" not in exc:
+        exc.append("aside-browser")
+    data["exclude"] = exc
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+except Exception as e:
+    print(str(e), file=sys.stderr)
+    sys.exit(1)
 PY
+    )"; then
+      fail "failed updating skills.json: ${SKILLS_UPD_ERR}"
+    fi
   else
     fail "no usable Python runtime found to update ${SKILLS_MANIFEST}${PY_HINT}"
   fi
@@ -464,21 +509,53 @@ fi
 
 # 5. Shadowing aside-browser stub checks
 STUBS_FOUND=0
-for stub in "${HOME}/.agents/skills/aside-browser" "${HOME}/.claude/skills/aside-browser"; do
+for stub in \
+  "${HOME}/.agents/skills/aside-browser" \
+  "${HOME}/.claude/skills/aside-browser" \
+  "${HOME}/.gemini/config/skills/aside-browser" \
+  "${HOME}/.codex/skills/aside-browser"; do
   if [[ -e "${stub}" || -L "${stub}" ]]; then
     fail "shadowing stub present: ${stub} (run with --install to archive)"
     STUBS_FOUND=1
   fi
 done
 if [[ "${STUBS_FOUND}" -eq 0 ]]; then
-  ok "no shadowing aside-browser stub in ~/.agents/skills or ~/.claude/skills"
+  ok "no shadowing aside-browser stub in ~/.agents/skills, ~/.claude/skills, ~/.gemini/config/skills, or ~/.codex/skills"
 fi
 
 SKILLS_MANIFEST="${HOME}/.gemini/config/skills.json"
-if [[ -f "${SKILLS_MANIFEST}" ]] && grep -q '"aside-browser"' "${SKILLS_MANIFEST}"; then
-  ok "antigravity skills.json excludes aside-browser"
+if [[ -f "${SKILLS_MANIFEST}" ]]; then
+  if find_python; then
+    SKILLS_CHECK="$(run_python - "$(to_win_path "${SKILLS_MANIFEST}")" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8-sig") as f:
+        raw = f.read()
+    data = json.loads(raw) if raw.strip() else {}
+    if not isinstance(data, dict):
+        print("ERROR root JSON value is not an object")
+    else:
+        exc = data.get("exclude")
+        if isinstance(exc, list) and "aside-browser" in exc:
+            print("OK")
+        else:
+            print("MISSING")
+except Exception as e:
+    print(f"ERROR {e}")
+PY
+)" || SKILLS_CHECK="ERROR python check failed"
+    if [[ "${SKILLS_CHECK}" == "OK" ]]; then
+      ok "antigravity skills.json excludes aside-browser"
+    elif [[ "${SKILLS_CHECK}" == ERROR* ]]; then
+      fail "antigravity skills.json unreadable: ${SKILLS_CHECK#ERROR }"
+    else
+      fail "antigravity skills.json missing aside-browser exclusion array at ${SKILLS_MANIFEST}"
+    fi
+  else
+    fail "no usable Python runtime found to verify ${SKILLS_MANIFEST}${PY_HINT}"
+  fi
 else
-  fail "antigravity skills.json missing aside-browser exclusion at ${SKILLS_MANIFEST}"
+  fail "antigravity skills.json missing aside-browser exclusion array at ${SKILLS_MANIFEST}"
 fi
 
 # 6. Antigravity MCP registration
@@ -491,26 +568,48 @@ if [[ "${INSTALL_MISSING}" -eq 1 ]]; then
     run_bin "${AGY_BIN}" mcp add aside "${TARGET_BIN}" mcp >/dev/null || true
   fi
   if find_python; then
-    run_python - "$(to_win_path "${MCP_CONFIG}")" "${TARGET_BIN}" <<'PY'
+    if ! MCP_UPD_ERR="$(run_python - "$(to_win_path "${MCP_CONFIG}")" "${TARGET_BIN}" 2>&1 <<'PY'
 import json, os, sys
 cfg_path, target_bin = sys.argv[1], sys.argv[2]
-os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
-data = {}
-if os.path.exists(cfg_path):
-    with open(cfg_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-servers = data.setdefault("mcpServers", {})
-entry = servers.get("aside", {})
-entry["command"] = target_bin
-entry["args"] = ["mcp"]
-entry["disabled"] = False
-if int(entry.get("timeoutSeconds", 0) or 0) < 600:
-    entry["timeoutSeconds"] = 600
-servers["aside"] = entry
-with open(cfg_path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
+os.makedirs(os.path.dirname(cfg_path) or ".", exist_ok=True)
+try:
+    data = {}
+    if os.path.exists(cfg_path):
+        with open(cfg_path, "r", encoding="utf-8-sig") as f:
+            raw = f.read()
+        data = json.loads(raw) if raw.strip() else {}
+    if not isinstance(data, dict):
+        raise ValueError("root JSON value must be an object")
+    servers = data.get("mcpServers")
+    if servers is None:
+        servers = {}
+        data["mcpServers"] = servers
+    elif not isinstance(servers, dict):
+        raise ValueError("mcpServers must be an object")
+    entry = servers.get("aside")
+    if not isinstance(entry, dict):
+        entry = {}
+    entry["command"] = target_bin
+    entry["args"] = ["mcp"]
+    entry["disabled"] = False
+    raw_timeout = entry.get("timeoutSeconds")
+    try:
+        cur_timeout = int(raw_timeout) if raw_timeout is not None and not isinstance(raw_timeout, bool) else 0
+    except (TypeError, ValueError):
+        cur_timeout = 0
+    if cur_timeout < 600:
+        entry["timeoutSeconds"] = 600
+    servers["aside"] = entry
+    with open(cfg_path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+except Exception as e:
+    print(str(e), file=sys.stderr)
+    sys.exit(1)
 PY
+    )"; then
+      fail "failed updating mcp_config.json: ${MCP_UPD_ERR}"
+    fi
   else
     fail "no usable Python runtime found to update ${MCP_CONFIG}${PY_HINT}"
   fi
@@ -520,19 +619,29 @@ if [[ -f "${MCP_CONFIG}" ]]; then
   if find_python; then
     MCP_CHECK="$(run_python - "$(to_win_path "${MCP_CONFIG}")" <<'PY'
 import json, sys
-with open(sys.argv[1], "r", encoding="utf-8") as f:
-    data = json.load(f)
-aside = data.get("mcpServers", {}).get("aside")
-if not isinstance(aside, dict):
-    print("MISSING")
-elif aside.get("disabled"):
-    print("DISABLED")
-else:
-    print(f"OK command={aside.get('command')} timeoutSeconds={aside.get('timeoutSeconds')}")
+try:
+    with open(sys.argv[1], "r", encoding="utf-8-sig") as f:
+        raw = f.read()
+    data = json.loads(raw) if raw.strip() else {}
+    if not isinstance(data, dict):
+        print("ERROR root JSON value is not an object")
+    else:
+        servers = data.get("mcpServers")
+        aside = servers.get("aside") if isinstance(servers, dict) else None
+        if not isinstance(aside, dict):
+            print("MISSING")
+        elif aside.get("disabled"):
+            print("DISABLED")
+        else:
+            print(f"OK command={aside.get('command')} timeoutSeconds={aside.get('timeoutSeconds')}")
+except Exception as e:
+    print(f"ERROR {e}")
 PY
-)"
+)" || MCP_CHECK="ERROR python check failed"
     if [[ "${MCP_CHECK}" == OK* ]]; then
       ok "antigravity mcp_config.json: ${MCP_CHECK#OK }"
+    elif [[ "${MCP_CHECK}" == ERROR* ]]; then
+      fail "antigravity mcp_config.json unreadable: ${MCP_CHECK#ERROR }"
     else
       fail "antigravity mcp_config.json aside entry: ${MCP_CHECK} (run with --install)"
     fi
@@ -566,17 +675,27 @@ if [[ -n "${CLAUDE_BIN}" ]]; then
     if find_python; then
       CLAUDE_MCP_CHECK="$(run_python - "$(to_win_path "${CLAUDE_JSON}")" <<'PY'
 import json, sys
-with open(sys.argv[1], "r", encoding="utf-8") as f:
-    data = json.load(f)
-aside = data.get("mcpServers", {}).get("aside")
-if not isinstance(aside, dict):
-    print("MISSING")
-else:
-    print(f"OK command={aside.get('command')} args={aside.get('args')}")
+try:
+    with open(sys.argv[1], "r", encoding="utf-8-sig") as f:
+        raw = f.read()
+    data = json.loads(raw) if raw.strip() else {}
+    if not isinstance(data, dict):
+        print("ERROR root JSON value is not an object")
+    else:
+        servers = data.get("mcpServers")
+        aside = servers.get("aside") if isinstance(servers, dict) else None
+        if not isinstance(aside, dict):
+            print("MISSING")
+        else:
+            print(f"OK command={aside.get('command')} args={aside.get('args')}")
+except Exception as e:
+    print(f"ERROR {e}")
 PY
-)"
+)" || CLAUDE_MCP_CHECK="ERROR python check failed"
       if [[ "${CLAUDE_MCP_CHECK}" == OK* ]]; then
         ok "claude ~/.claude.json: ${CLAUDE_MCP_CHECK#OK }"
+      elif [[ "${CLAUDE_MCP_CHECK}" == ERROR* ]]; then
+        fail "claude ~/.claude.json unreadable: ${CLAUDE_MCP_CHECK#ERROR }"
       else
         fail "claude ~/.claude.json aside entry: ${CLAUDE_MCP_CHECK} (run with --install)"
       fi

@@ -10,7 +10,7 @@ Aside의 **Settings > Developers > Skill & MCP**(`Aside Skills`)는 기본 `asid
 
 | 항목 | Aside 기본(`aside-browser` + `aside guide`) | `aside-agy-plugin` (`/aside`) |
 | :--- | :--- | :--- |
-| **Antigravity** | `aside skills install --target` 목록에 없음 | 전용 플러그인(`agy plugin install`) + 전역 `~/.gemini/config` 연동(`timeoutSeconds: 600`) |
+| **Antigravity** | `aside skills install --target antigravity`는 최소 `aside-browser` 스텁만 `~/.gemini/config/skills/aside-browser`에 설치(Windows에서도 `install.sh \| bash` 고정) | 전용 플러그인(`agy plugin install`) + 전역 `~/.gemini/config/mcp_config.json`(`timeoutSeconds: 600`), Windows `install.ps1` 처리, 무복사 내장 카탈로그, 외부 MCP 가드레일, 멀티 하네스 `doctor` 동기화 |
 | **Windows** | `aside-browser/SKILL.md`에 `install.sh \| bash` 고정, MCP 설정 없음 | Node MCP 런처(WindowsApps `python3`/`bash` 별칭 및 구 `PATH` 회피), `install.ps1` 파일 다운로드 절차, PowerShell 스크립트, NTFS Junction |
 | **`exec` vs `repl`** | 상태 변경 작업도 `aside exec`가 기본, 할당량 초과 시 폴백 없음 | 엄격 분리: 읽기 전용 `exec`(실패 시 읽기 전용 `repl` 폴백) vs 로그인 세션이 유지되는 MCP `repl` |
 | **내장 스킬** | `aside skills list`가 **9개**만 노출 | 무복사 `references/builtin` 링크 + 카탈로그로 **42개** 라우팅(Tier 1 전역 API **19개** — 크로스플랫폼 17, macOS 전용 2 — 사이트 플레이북 **16개**, 자동입력 가이드 **6개**, `communication`) |
@@ -77,7 +77,7 @@ npx skills add junyoung2015/aside-agy-plugin -g -y
 ## 확인 및 업데이트
 
 - **상태 점검:** `"$HOME/.agents/skills/aside/scripts/doctor.sh"` (macOS/Linux) · `powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:USERPROFILE '.agents\skills\aside\scripts\doctor.ps1')` (Windows)
-- **`aside update -y` 이후:** 다시 생성된 `aside-browser` 스텁을 격리하도록 `doctor.sh --install` 또는 `doctor.ps1 -Install`(`--install`도 지원)을 한 번 더 실행하세요.
+- **`aside update -y` 이후:** `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/config/skills`, `~/.codex/skills`에 다시 생성된 `aside-browser` 스텁을 격리하도록 `doctor.sh --install` 또는 `doctor.ps1 -Install`(`--install`도 지원)을 한 번 더 실행하세요.
 
 ## 문서
 

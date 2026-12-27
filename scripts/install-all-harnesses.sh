@@ -40,7 +40,15 @@ remove_path_safe "${DEST_SKILL}/SKILL.md"
 remove_path_safe "${DEST_SKILL}/references"
 remove_path_safe "${DEST_SKILL}/scripts"
 cp "${SRC_SKILL}/SKILL.md" "${DEST_SKILL}/SKILL.md"
-cp -R "${SRC_SKILL}/references" "${DEST_SKILL}/references"
+mkdir -p "${DEST_SKILL}/references"
+for ref_entry in "${SRC_SKILL}/references"/* "${SRC_SKILL}/references"/.[!.]* "${SRC_SKILL}/references"/..?*; do
+  [[ -e "${ref_entry}" || -L "${ref_entry}" ]] || continue
+  ref_name="$(basename "${ref_entry}")"
+  if [[ "$(printf '%s' "${ref_name}" | tr '[:upper:]' '[:lower:]')" == "builtin" ]]; then
+    continue
+  fi
+  cp -R "${ref_entry}" "${DEST_SKILL}/references/"
+done
 cp -R "${SRC_SKILL}/scripts" "${DEST_SKILL}/scripts"
 remove_path_safe "${DEST_SKILL}/references/builtin"
 chmod +x "${DEST_SKILL}/scripts/doctor.sh" 2>/dev/null || true

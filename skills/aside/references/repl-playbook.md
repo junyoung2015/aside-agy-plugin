@@ -42,6 +42,7 @@ Use this reference when executing direct browser manipulation via `aside` MCP `r
 | `page.emulate(device)` | Emulate device viewport/UA/media for responsive QA (`null` restores). |
 | `page.emulateMedia(opts)` | Emulate CSS media features such as color scheme or reduced motion (`null` restores). |
 | `page.newCDPSession()` | CDP session (`send`, `on`, `detach`) for debug, profiling, or throttling only; always call `detach()`. |
+| `await page.console.logs()` | Return console log entries as `{ level, message }[]`. Filter after awaiting (e.g., `(await page.console.logs()).filter(e => e.level === 'error')`). |
 | `page.pdf(options?)` | Print page to PDF (`path`, `format`, `margin`, `pageRanges`, `printBackground`). |
 | `fetch(url)` | Cookie-bearing HTTP for same-origin or trusted direct-download `GET`/`HEAD` requests. |
 | `fs`, `path`, `Buffer`, `pwd`, `sleep(ms)` | Async `node:fs/promises` only (no `*Sync` methods), scoped strictly to `pwd` (`~/.aside/u/<n>/sessions/<id>` or `%USERPROFILE%\.aside\u\<n>\sessions\<id>`) and completed session `download.path()` files, plus `path`, `Buffer`, and sleep helper. |
@@ -135,6 +136,7 @@ For ref-box debugging:
   }
   ```
 - **Print to PDF**: Save PDFs under `pwd` (for example `await fs.mkdir('./artifacts', { recursive: true }); await page.pdf({ path: './artifacts/page.pdf', format: 'A4', printBackground: true })`). Writes outside `pwd` fail inside the REPL sandbox.
+- **`./artifacts/` session lifetime**: `./artifacts/` lives inside the REPL session folder (`pwd`), which Aside deletes when the REPL session closes. A one-shot `aside repl "..."` closes immediately on return (so extract and verify what you need in the same call); in MCP `repl` or interactive `aside repl`, copy needed artifacts out with local tools before closing the session.
 
 ### E. Forms, Aside Vault, Unseen Secrets, Handoff & Cleanup
 - On login, checkout, signup, or TOTP 2FA pages in non-incognito MCP `repl`, check Aside Vault first using the **5-method external MCP subset** (user approves each fill on their device — **Touch ID / Windows Hello** or device password — up to 90s):

@@ -174,6 +174,7 @@ Use **symlinks** on macOS/Linux and **unprivileged absolute-path NTFS Directory 
   - `history_read`: `ids` *(required)*, `match`, `context_lines`, `offset`.
 - **Native-app Computer Use MCP mode**: Run `aside mcp --computer-use [--app <NAME_OR_BUNDLE_ID>]` (repeatable `--app` allowlist) to expose only a `repl` tool whose sole app API is `computer` (local host only; keeps a task on the chat list; requires `aside settings computer-use enable` first).
   - **Windows UX difference** (`builtin/computer-use/SKILL.md`): unlike macOS background cursors, **every action on Windows takes the foreground screen** (brings the app to front, glows screen edges, replaces the pointer, and locks the user's mouse/keyboard; reading never takes the screen). `setValue` never presses Return; rich paste, click/drag modifiers, hiding apps, and system shortcuts are unavailable; use `Control_L` instead of `Super_L` (refused Windows key); elevated apps, security prompts, and the Start menu/search/taskbar require the user; escape backslashes (`'C:\\dir\\file.txt'`) in JS paths.
+  - **Aside Flash (`app.flash`)** (`builtin/computer-use/SKILL.md`): when Faster Computer Use is on, pass a self-contained single-app goal (up to 2,000 chars; no conversation context — include all values, limits, and stopping points; one goal per app) to `await app.flash('<goal>')` so a faster live-watching model acts and prints fresh state. It cannot use the menu bar or passwords (and in the background shares the same limits as manual actions); read-only tasks still read state directly, wait for it to return and fall back manually only if it can't complete a step or fails to connect, verify in the printed state (not only its message), and ask the user if it stops for an unrequested confirmation.
 
 ## 4. CLI Fallbacks & Unseen Secrets
 
@@ -253,12 +254,15 @@ aside session delete <session-id> --yes   # only with explicit user confirmation
 aside account list
 aside account status
 aside account use <u0|u0:PROFILE_ID|default>   # default CLI account/profile (local host only)
+aside account use <u0:PROFILE_ID> --agent <AGENT_ID|default>   # pin unattended profile (or default fallback for agents without one; local host only)
+aside account use <u0> --agent default                        # list unattended profiles for the account
+aside account use <u0> --agent <AGENT_ID> --clear             # clear an agent's unattended profile
 aside memory search "<query>" --json
 aside memory list --json
 aside memory show MEMORY.md
 aside memory path
-aside history search "<query>"   # captured browsing/app activity (requires Context Awareness on)
-aside history read <id>...       # inspect captures/summaries behind ids from history search
+aside history search ["<query>"] [--account <ACCOUNT>] [--from YYYY-MM-DD] [--to <YYYY-MM-DD|cursor>] [--app <NAME>] [--domain <DOMAIN>] [-n|--limit <1..100>] [--offset <N>]   # captured browsing/app activity (requires Context Awareness on; omit query for timeline)
+aside history read <id>... [--account <ACCOUNT>] [--match <TEXT>] [--context-lines <0..100>] [--offset <N>]   # inspect captures/summaries behind ids from history search
 aside host list
 aside host profiles --host <id-or-name>
 aside host use <host>
